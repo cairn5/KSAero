@@ -77,8 +77,16 @@ public sealed class SurfaceSpec
     public doubleQuat VehicleTurn(doubleQuat part2Vehicle, double deflectionDeg) =>
         doubleQuat.Concatenate(doubleQuat.Concatenate(doubleQuat.Inverse(part2Vehicle), Turn(deflectionDeg)), part2Vehicle);
 
-    /// <summary>The hinge pivot in the vehicle frame, for a surface part at <paramref name="partPosVehicle"/>.</summary>
-    public double3 PivotInVehicle(double3 partPosVehicle, doubleQuat part2Vehicle) => partPosVehicle + PivotPart.Transform(part2Vehicle);
+    /// <summary>
+    /// The hinge pivot in the vehicle frame, for a surface part at <paramref name="partPosVehicle"/>
+    /// scaled by <paramref name="partScale"/> (the editor's scale tool: a part's subparts and its
+    /// pivot are scaled about its origin).
+    /// </summary>
+    public double3 PivotInVehicle(double3 partPosVehicle, doubleQuat part2Vehicle, double3 partScale) =>
+        partPosVehicle + Scaled(PivotPart, partScale).Transform(part2Vehicle);
+
+    /// <summary>A part-frame offset scaled with its part, axis by axis.</summary>
+    public static double3 Scaled(double3 offset, double3 scale) => new(offset.X * scale.X, offset.Y * scale.Y, offset.Z * scale.Z);
 
     /// <summary>One actuator step: towards the command, clamped to the range, at most the rate times <paramref name="dt"/> seconds.</summary>
     public double Step(double currentDeg, double commandDeg, double dt)

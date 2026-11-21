@@ -29,7 +29,7 @@ internal static class AeroCheck
         /// <summary>The collider box's half extents, scaled with the part as the collider scales itself.</summary>
         public Vector3 Half => RestHalf * (float)Scale;
 
-        public Vector3 Hinge => Spec.PivotInVehicle(MountPos, Part2Vehicle).ToBepu();
+        public Vector3 Hinge => Spec.PivotInVehicle(MountPos, Part2Vehicle, new double3(Scale, Scale, Scale)).ToBepu();
 
         /// <summary>The flap's collider box at a deflection, in the vehicle frame, as the part pose would put it.</summary>
         public (Vector3 Center, Quaternion Rotation) BoxAt(double deg)

@@ -134,7 +134,10 @@ internal static class SurfaceAeroPanels
         if (spec == null)
             return boxes;
         doubleQuat part2Vehicle = surface.Asmb2VehicleAsmb;
-        double3 hinge = spec.PivotInVehicle(surface.PositionVehicleAsmb, part2Vehicle);
+        // A part the editor has scaled scales its subparts' offsets about its origin; the colliders
+        // already carry the scale in their own size and offset.
+        double3 partScale = surface.Scale;
+        double3 hinge = spec.PivotInVehicle(surface.PositionVehicleAsmb, part2Vehicle, partScale);
         ReadOnlySpan<Part> subParts = surface.SubParts;
         for (int i = 0; i < subParts.Length; i++)
         {
@@ -150,7 +153,7 @@ internal static class SurfaceAeroPanels
 
                 // The subpart's rest pose in the vehicle frame, as Gather would see it at rest.
                 doubleQuat movingRot = doubleQuat.Concatenate(moving.Asmb2ParentAsmbSafe, part2Vehicle);
-                double3 movingPos = surface.PositionVehicleAsmb + moving.PositionParentAsmbSafe.Transform(part2Vehicle);
+                double3 movingPos = surface.PositionVehicleAsmb + SurfaceSpec.Scaled(moving.PositionParentAsmbSafe, partScale).Transform(part2Vehicle);
                 double3 boxCenter = movingPos + collider.PositionPartAsmb.Transform(movingRot);
                 doubleQuat boxRot = doubleQuat.Concatenate(collider.Collider2PartAsmb, movingRot);
                 double scale = collider.Scale;

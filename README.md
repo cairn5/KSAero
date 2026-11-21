@@ -66,10 +66,11 @@ same part turned half a turn.
 Stock's widest tank is 3 m, and the editor's scale tool goes to 2x, so the largest stock hull is 6 m.
 Build a 6 m hull of 3 m tanks scaled 2x, six or seven diameters long, with engines at one end and a nose cone at
 the other, and pick a belly. Put a pair of 10 m flaps on the sides near the engines and a pair of 7 m
-flaps on the sides near the nose, each pair level with each other, all leaning away from the belly.
-Leave the flaps at full size: KSAero finds a scaled fin's or flap's panels by its unscaled pose, so
-do not scale them. Offline, stock meshes 56% of the aft flaps' area and 64% of the forward flaps' on
-that hull; they are larger for it than Starship's are for its hull, so expect more authority.
+flaps on the sides near the nose, each pair level with each other, all leaning away from the belly,
+and scale all four to about 0.67x to match the hull (the scale tool works on them; scaled to 0.67x
+they are a 6.7 x 3.4 m and a 4.7 x 2.7 m flap). Offline, stock meshes 45% of the aft flaps' area and
+81% of the forward flaps' on that hull. Flaps at full size on a 6 m hull are meshed too (56% and 64%)
+and give more authority than Starship's proportions.
 
 Fly it belly first with AdvancedFlightComputer. At zero every flap stands 60 deg out; aft flaps out
 pitch the nose one way and forward flaps out the other, one side out rolls and yaws it.

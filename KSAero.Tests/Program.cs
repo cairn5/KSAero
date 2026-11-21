@@ -44,7 +44,7 @@ foreach (double deg in new[] { -45.0, -12.3, 0.0, 0.1, 30.0, 45.0 })
         Check(was.X == turned.X && was.Y == turned.Y && was.Z == turned.Z, $"fin blade position at {deg} deg is bit-identical");
     }
 }
-double3 finHinge = fin.PivotInVehicle(new double3(1.25, -3.5, 7.0), doubleQuat.CreateFromAxisAngle(double3.Normalize(new double3(1, 2, 3)), 0.7));
+double3 finHinge = fin.PivotInVehicle(new double3(1.25, -3.5, 7.0), doubleQuat.CreateFromAxisAngle(double3.Normalize(new double3(1, 2, 3)), 0.7), new double3(1.5, 1.5, 1.5));
 Check(finHinge.X == 1.25 && finHinge.Y == -3.5 && finHinge.Z == 7.0, "fin hinge is the part origin");
 
 // ---- Actuator steps, for both kinds ----
@@ -135,7 +135,7 @@ foreach ((string name, double chord, double span) in new[] { ("10m", 10.0, 5.0),
         };
         foreach ((double3 pos, doubleQuat p2v) in mounts)
         {
-            double3 hinge = spec.PivotInVehicle(pos, p2v);
+            double3 hinge = spec.PivotInVehicle(pos, p2v, double3.One);
             foreach (double deg in new[] { spec.MinDeg, 0.0, spec.MaxDeg, 23.4 })
             {
                 double3 viaPart = pos + spec.TurnPoint(tip, spec.Turn(deg)).Transform(p2v);
