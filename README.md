@@ -22,31 +22,74 @@ The whole blade turns about its span axis, through the middle of the chord. Its 
 flat panel of the same size turned on edge (the 3 m blade is the 2 m panel scaled up); KSAero has no
 meshes of its own yet.
 
+| Part | Flap (chord along the hull x span out) | Mass |
+|---|---|---|
+| Hinged Flap 10 m | 10 m x 5 m | 2000 kg |
+| Hinged Flap 7 m | 7 m x 4 m | 1120 kg |
+
+A hinged flap folds, Starship style, about a hinge line along its root edge, which sits on the hull:
+tucked flat against the hull at one end of its travel, standing straight out at the other. The 10 m
+flap is the aft pair of a 9 m class belly-flop hull, the 7 m flap the forward pair. Both are the
+stock 2 m panel scaled up.
+
 ## In game
 
-The fins deflect up to 45 deg at 30 deg/s. AdvancedFlightComputer flies them: KSAero registers them
-with its control-surface registry, and its attitude controller and touchdown guidance command them.
-Without AdvancedFlightComputer nothing moves them.
+The fins deflect up to 45 deg at 30 deg/s.
 
-A **KSAero fins** debug window (one slider for all fins and one per fin, and how long physics waits
-for the aero) is in the code but off; set `Mod.ShowFinDebugWindow` to true to build it in.
+The flaps travel 90 deg at 30 deg/s, a full sweep in 3 s. They are built 60 deg out from tucked,
+and that is their zero: deflection runs from -60 (tucked) to +30 (straight out from the hull).
+SpaceX publish neither Starship's flap travel nor its rate, so both are estimates from the flight
+footage; they are `SurfaceSpecs` in [KSAero/SurfaceSpec.cs](KSAero/SurfaceSpec.cs). The zero is
+not mid-travel because the aero mesh is built at zero and only turned after, and stock meshes less of
+a flap the nearer it leans to the hull: at 45 deg a 4 m flap on a 9-10 m hull is not meshed at all.
 
-Deflections are not saved: a loaded vehicle's fins start at zero.
+AdvancedFlightComputer flies fins and flaps alike: KSAero registers both with its control-surface
+registry, each with its range and rate, and its aero sweep, torque allocator and attitude controller
+take them from there. Without AdvancedFlightComputer nothing moves them.
+
+A **KSAero control surfaces** debug window (one slider for all and one per surface, and how long
+physics waits for the aero) is in the code but off; set `Mod.ShowFinDebugWindow` to true to build it
+in.
+
+Deflections are not saved: a loaded vehicle's fins and flaps start at zero.
+
+### Fitting flaps
+
+Attach a flap to the hull's side like a fin: the editor seats its hinge on the surface. Then turn it
+about the surface normal until its chord runs along the hull and it leans towards the leeward side,
+the side it folds to. On a belly-flop vehicle that is the side away from the belly, so the flaps of
+both sides lean the same way and fold up over the back. A flap on the other side of the hull is the
+same part turned half a turn.
+
+### A belly-flop test vehicle
+
+Stock's widest tank is 3 m, and the editor's scale tool goes to 2x, so the largest stock hull is 6 m.
+Build a 6 m hull of 3 m tanks scaled 2x, six or seven diameters long, with engines at one end and a nose cone at
+the other, and pick a belly. Put a pair of 10 m flaps on the sides near the engines and a pair of 7 m
+flaps on the sides near the nose, each pair level with each other, all leaning away from the belly.
+Leave the flaps at full size: KSAero finds a scaled fin's or flap's panels by its unscaled pose, so
+do not scale them. Offline, stock meshes 56% of the aft flaps' area and 64% of the forward flaps' on
+that hull; they are larger for it than Starship's are for its hull, so expect more authority.
+
+Fly it belly first with AdvancedFlightComputer. At zero every flap stands 60 deg out; aft flaps out
+pitch the nose one way and forward flaps out the other, one side out rolls and yaws it.
 
 ## How it works
 
-* A fin is one part. The blade is a subpart with its own box collider, defined in
+* A fin or flap is one part. The moving piece is a subpart with its own box collider, defined in
   [KSAero/KSAeroParts.xml](KSAero/KSAeroParts.xml). The collider is 10 mm thick, so stock's aero
-  mesh always makes the blade a zero-depth sheet.
-* Once a frame, at the start of `PartTree.FlushDirtyDerived` (a Harmony prefix), `FinActuators`
-  steps each fin towards its command at the actuator rate and re-poses the blade subpart about the
-  part's X axis, as `KeyframeAnimationModule` poses a subpart with a supplemental rotation. That is
+  mesh always makes it a zero-depth sheet. KSAero knows its surfaces by those subparts' ids, each
+  with a `SurfaceSpec`: the hinge axis and pivot in the part's frame (a fin's span axis, part X
+  through the origin; a flap's root edge, part Z through the origin), the range and the rate.
+* Once a frame, at the start of `PartTree.FlushDirtyDerived` (a Harmony prefix), `SurfaceActuators`
+  steps each surface towards its command at the actuator rate and re-poses the moving subparts
+  about the hinge, as `KeyframeAnimationModule` poses a subpart with a supplemental rotation. That is
   on the main thread, after the frame has waited for the vehicle solver and before the next solve
-  starts, so no physics step sees a half-moved blade. This moves the model and the collider.
+  starts, so no physics step sees a half-moved surface. This moves the model and the collider.
 * The aero mesh is not rebuilt. `AeroMeshSource.Gather`, which every mesh build starts from, is
-  wrapped so the blades sit at rest while it runs: every mesh has the fins at rest, and deflection
+  wrapped so the surfaces sit at rest while it runs: every mesh has them at rest, and deflection
   never changes the mesh hash. When `PartTree.AwaitAerodynamics` hands a physics step its mesh,
-  `FinAeroPanels` turns each fin's sheet panels in that mesh to the fin's angle, a rigid rotation
+  `SurfaceAeroPanels` turns each surface's sheet panels in that mesh to its angle, a rigid rotation
   about the hinge computed from the rest geometry (`FinPanelSet`), and makes the surface flow
   recompute.
 
@@ -70,6 +113,26 @@ Stock aero sizes its panels from the vehicle (about an eighth of the main body's
 loses about half a panel around a sheet's edges. On a 3.7 m launcher (0.65 m panels) a 1 m fin
 keeps under half its area in the aero mesh, a 2 m fin a little under half, a 3 m fin about two
 thirds; a 1 m fin standing clear of the hull disappears. Size fins to several panel widths.
+
+Flaps lose more near the hull, the more so the nearer they lean to it, which is why they are built
+60 deg out. On 6-10 m hulls the flaps keep 45-81% of their area (KSAero.Tests prints the table);
+on a 9 m hull's 1.6 m panels that is 9 panels a flap. In the same check, aft flaps out pitch the
+hull one way and forward flaps out the other, and one side out rolls and yaws it. Against a full
+re-mesh at the same fold the force change from turning the panels points broadly the same way but
+differs in size, and at +30 deg the drag part even differs in sign: a re-mesh of a 5 m flap at 1.6 m
+panels is coarse, as with the fins above.
+
+## Tests
+
+```
+dotnet run --project KSAero.Tests
+```
+
+runs offline checks without launching the game: the fin's turn is bit-for-bit what it was before
+flaps; each flap hangs on its hinge and folds from tucked to straight out across its range; its
+model, collider and aero panels turn alike in the vehicle frame; and, in meshes built by KSA's own
+`AeroAssembly`, a belly-flop hull's flaps are found and steer it. It builds KSAero without
+deploying it.
 
 ## Build
 

@@ -6,9 +6,9 @@ using StarMap.API;
 namespace KSAero;
 
 /// <summary>
-/// KSAero adds control surfaces for KSA's stock aerodynamics: parts in KSAeroParts.xml, moved by
-/// <see cref="FinActuators"/>. Stock aero builds its mesh from part colliders, so a moved blade is
-/// flown as it is posed.
+/// KSAero adds control surfaces for KSA's stock aerodynamics, all-moving fins and hinged flaps: parts
+/// in KSAeroParts.xml, moved by <see cref="SurfaceActuators"/>. Stock aero builds its mesh from part
+/// colliders, so a moved surface is flown as it is posed.
 /// </summary>
 [StarMapMod]
 public sealed class Mod
@@ -16,7 +16,7 @@ public sealed class Mod
     private const string TestedGameVersion = "v2026.11.16.5901";
     private const string HarmonyId = "ksaero";
 
-    /// <summary>The KSAero fins debug window (FinDebugWindow). Off: AdvancedFlightComputer flies the fins; set true to drive them by hand.</summary>
+    /// <summary>The KSAero control-surface debug window (FinDebugWindow). Off: AdvancedFlightComputer flies the fins and flaps; set true to drive them by hand.</summary>
     internal const bool ShowFinDebugWindow = false;
 
     private static Harmony? _harmony;
@@ -33,14 +33,14 @@ public sealed class Mod
         {
             Patch(harmony);
             _harmony = harmony;
-            DefaultCategory.Log.Info("[KSAero] Loaded. All-moving fins are driven from the KSAero fins window.");
+            DefaultCategory.Log.Info("[KSAero] Loaded: all-moving fins and hinged flaps.");
             // Every mod is loaded by now, so AFC's control-surface registry is there to find if AFC is installed.
             AfcSurfaces.TryRegister();
         }
         catch (Exception ex)
         {
             harmony.UnpatchAll(HarmonyId);
-            DefaultCategory.Log.Warning($"[KSAero] Patching failed, fins will not move: {ex}");
+            DefaultCategory.Log.Warning($"[KSAero] Patching failed, fins and flaps will not move: {ex}");
         }
     }
 
@@ -48,11 +48,11 @@ public sealed class Mod
     {
         harmony.Patch(
             AccessTools.Method(typeof(PartTree), nameof(PartTree.FlushDirtyDerived)),
-            prefix: new HarmonyMethod(typeof(FinActuators), nameof(FinActuators.Update)));
+            prefix: new HarmonyMethod(typeof(SurfaceActuators), nameof(SurfaceActuators.Update)));
         harmony.Patch(
             AccessTools.Method(typeof(KSA.Aero.AeroMeshSource), nameof(KSA.Aero.AeroMeshSource.Gather)),
-            prefix: new HarmonyMethod(typeof(FinAeroPanels), nameof(FinAeroPanels.GatherPrefix)),
-            postfix: new HarmonyMethod(typeof(FinAeroPanels), nameof(FinAeroPanels.GatherPostfix)));
+            prefix: new HarmonyMethod(typeof(SurfaceAeroPanels), nameof(SurfaceAeroPanels.GatherPrefix)),
+            postfix: new HarmonyMethod(typeof(SurfaceAeroPanels), nameof(SurfaceAeroPanels.GatherPostfix)));
         harmony.Patch(
             AccessTools.Method(typeof(PartTree), nameof(PartTree.AwaitAerodynamics)),
             prefix: new HarmonyMethod(typeof(AeroWaitMeter), nameof(AeroWaitMeter.Prefix)),

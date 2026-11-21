@@ -6,7 +6,7 @@ namespace KSAero;
 
 /// <summary>
 /// Times how long physics steps sit in <see cref="PartTree.AwaitAerodynamics"/>, waiting for an
-/// aero mesh rebuild, so the debug window can show what moving a fin costs. Waits are recorded per
+/// aero mesh rebuild, so the debug window can show what moving a surface costs. Waits are recorded per
 /// part tree; one under <see cref="RecordThresholdMs"/> means no rebuild was in flight.
 /// </summary>
 internal static class AeroWaitMeter
@@ -32,11 +32,11 @@ internal static class AeroWaitMeter
 
     internal static void Prefix() => _start = Stopwatch.GetTimestamp();
 
-    /// <summary>Also hands the mesh to <see cref="FinAeroPanels.Apply"/>, after the wait is timed.</summary>
+    /// <summary>Also hands the mesh to <see cref="SurfaceAeroPanels.Apply"/>, after the wait is timed.</summary>
     internal static void Postfix(PartTree __instance, KSA.Aero.Aerodynamics? __result)
     {
         double ms = Stopwatch.GetElapsedTime(_start).TotalMilliseconds;
-        FinAeroPanels.Apply(__instance, __result);
+        SurfaceAeroPanels.Apply(__instance, __result);
         if (ms < RecordThresholdMs)
             return;
         Meter meter = Meters.GetValue(__instance, static _ => new Meter());

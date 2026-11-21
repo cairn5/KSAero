@@ -1,15 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  KSAero's control surfaces. Each fin is one part: a fixed root that attaches to a hull like a
-  landing leg (a ToSurface connector at the part origin), and a blade subpart that KSAero turns
-  about the part's X axis. X is the span axis: the blade runs from the root at X = 0 out to -X.
-  The chord runs along Z and the thickness along Y.
+  KSAero's control surfaces: all-moving fins, then hinged flaps.
+
+  Each fin is one part: a fixed root that attaches to a hull like a landing leg (a ToSurface
+  connector at the part origin), and a blade subpart that KSAero turns about the part's X axis.
+  X is the span axis: the blade runs from the root at X = 0 out to -X. The chord runs along Z and
+  the thickness along Y.
 
   The blade carries its own box collider, which stock 5901 aero builds its mesh from. The collider
   is 10 mm thick, thinner than the 35 mm panel it wears, so the aero mesh always makes the blade a
-  zero-depth sheet: KSAero then turns the sheet's panels in place (FinAeroPanels.cs) rather than
+  zero-depth sheet: KSAero then turns the sheet's panels in place (SurfaceAeroPanels.cs) rather than
   re-meshing the vehicle. The blade mesh is the stock flat panel of the same size, turned on edge;
   KSAero has no meshes of its own yet.
+
+  A hinged flap is built the same way but folds, Starship style, about a hinge line at its root:
+  part Z through the part origin, which the editor seats on the hull. The flap spans out from the
+  hinge in the XY plane and is built 60 deg out from tucked, 30 deg short of the hull normal (-X),
+  leaning towards +Y: KSAero's 0 deflection, at which every aero mesh is gathered. It folds from -60
+  (tucked flat against the hull, towards +Y) to +30 (straight out along -X). Built any nearer the
+  hull, stock aero meshes less of it, and on a 9-10 m hull none of a 4 m flap at 45 deg. Range and
+  rate are SurfaceSpecs in SurfaceSpec.cs; the subpart ids here are what KSAero knows a surface by.
 -->
 <Assets>
   <EditorTagDef Id="Aero" />
@@ -188,6 +198,153 @@
         <LengthX M="3" />
         <LengthY M="0.035" />
         <LengthZ M="3" />
+      </SolidCuboidMass>
+    </InertMasses>
+    <EditorTags>
+      <EditorTag Ref="Aero" />
+    </EditorTags>
+  </Part>
+
+  <!-- Hinged flap, 10 m chord along the hull x 5 m span out from it: the aft pair of a 9 m class
+       belly-flop hull. The look is the 2 m stock panel scaled 2.5 x 5 in its plane and 3x thick; the
+       collider is on a second, unscaled subpart, as on the 3 m fin. Both turn about the hinge. -->
+  <SubPart Id="KSAero_Subpart_FlapLook10m">
+    <Components>
+      <PartModel Key="KSAero_Subpart_FlapLook10m_Model">
+        <Mesh Ref="CoreStructuralA_Subpart_PanelHA" />
+        <Material Ref="CoreStructuralA_Material" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="CoreStructuralA_Subpart_PanelHA_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+
+  <SubPart Id="KSAero_Subpart_Flap10m">
+    <Components>
+      <Collider Key="FlapCollider">
+        <Colliders>
+          <Box Key="FlapBox">
+            <LocationAsmb X="0" Y="0" Z="0" />
+            <Collider2Asmb X="0" Y="0" Z="0" />
+            <LengthX M="5" />
+            <LengthY M="10" />
+            <LengthZ M="0.01" />
+          </Box>
+        </Colliders>
+      </Collider>
+    </Components>
+  </SubPart>
+
+  <Part Id="KSAero_HingedFlap10m" DisplayName="Hinged Flap 10 m">
+    <SubParts>
+      <SubPart Key="FlapLook" Ref="KSAero_Subpart_FlapLook10m">
+        <Transform>
+          <Position X="-2.16506" Y="1.25" />
+          <Rotation X="1.5708" Z="-0.5236" />
+          <Scale X="2.5" Y="5" Z="3" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="Flap" Ref="KSAero_Subpart_Flap10m">
+        <Transform>
+          <Position X="-2.16506" Y="1.25" />
+          <Rotation X="1.5708" Z="-0.5236" />
+        </Transform>
+      </SubPart>
+    </SubParts>
+    <Connectors>
+      <!-- At the hinge, facing -X: the editor seats the hinge line on the hull with -X along the
+           surface normal. Turn the part about that normal until the chord (Z) runs along the hull
+           and the flap leans towards the leeward side (+Y), which it folds towards. -->
+      <Connector Key="Root">
+        <Transform>
+          <Position X="0" />
+        </Transform>
+        <Flags>ToSurface</Flags>
+      </Connector>
+    </Connectors>
+    <InertMasses>
+      <!-- A box at the plate's centre, as long in X and Y as the plate reaches along them, has the
+           plate's moments about the part axes. The mass does not move with the fold. -->
+      <SolidCuboidMass>
+        <Mass Kg="2000" />
+        <LocationAsmb X="-2.16506" Y="1.25" />
+        <LengthX M="4.33013" />
+        <LengthY M="2.5" />
+        <LengthZ M="10" />
+      </SolidCuboidMass>
+    </InertMasses>
+    <EditorTags>
+      <EditorTag Ref="Aero" />
+    </EditorTags>
+  </Part>
+
+  <!-- Hinged flap, 7 m chord x 4 m span: the forward pair of a 9 m class hull. The 2 m stock panel
+       scaled 2 x 3.5. -->
+  <SubPart Id="KSAero_Subpart_FlapLook7m">
+    <Components>
+      <PartModel Key="KSAero_Subpart_FlapLook7m_Model">
+        <Mesh Ref="CoreStructuralA_Subpart_PanelHA" />
+        <Material Ref="CoreStructuralA_Material" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="CoreStructuralA_Subpart_PanelHA_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+
+  <SubPart Id="KSAero_Subpart_Flap7m">
+    <Components>
+      <Collider Key="FlapCollider">
+        <Colliders>
+          <Box Key="FlapBox">
+            <LocationAsmb X="0" Y="0" Z="0" />
+            <Collider2Asmb X="0" Y="0" Z="0" />
+            <LengthX M="4" />
+            <LengthY M="7" />
+            <LengthZ M="0.01" />
+          </Box>
+        </Colliders>
+      </Collider>
+    </Components>
+  </SubPart>
+
+  <Part Id="KSAero_HingedFlap7m" DisplayName="Hinged Flap 7 m">
+    <SubParts>
+      <SubPart Key="FlapLook" Ref="KSAero_Subpart_FlapLook7m">
+        <Transform>
+          <Position X="-1.73205" Y="1" />
+          <Rotation X="1.5708" Z="-0.5236" />
+          <Scale X="2" Y="3.5" Z="3" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="Flap" Ref="KSAero_Subpart_Flap7m">
+        <Transform>
+          <Position X="-1.73205" Y="1" />
+          <Rotation X="1.5708" Z="-0.5236" />
+        </Transform>
+      </SubPart>
+    </SubParts>
+    <Connectors>
+      <!-- At the hinge, facing -X: the editor seats the hinge line on the hull with -X along the
+           surface normal. Turn the part about that normal until the chord (Z) runs along the hull
+           and the flap leans towards the leeward side (+Y), which it folds towards. -->
+      <Connector Key="Root">
+        <Transform>
+          <Position X="0" />
+        </Transform>
+        <Flags>ToSurface</Flags>
+      </Connector>
+    </Connectors>
+    <InertMasses>
+      <!-- A box at the plate's centre, as long in X and Y as the plate reaches along them, has the
+           plate's moments about the part axes. The mass does not move with the fold. -->
+      <SolidCuboidMass>
+        <Mass Kg="1120" />
+        <LocationAsmb X="-1.73205" Y="1" />
+        <LengthX M="3.4641" />
+        <LengthY M="2" />
+        <LengthZ M="7" />
       </SolidCuboidMass>
     </InertMasses>
     <EditorTags>

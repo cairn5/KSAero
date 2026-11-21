@@ -6,8 +6,8 @@ using KSA;
 namespace KSAero;
 
 /// <summary>
-/// A debug window to drive the controlled vehicle's fins by hand until they have a real control
-/// path. It shows only while the controlled vehicle has KSAero fins.
+/// A debug window to drive the controlled vehicle's fins and flaps by hand, without
+/// AdvancedFlightComputer. It shows only while the controlled vehicle has KSAero control surfaces.
 /// </summary>
 internal static class FinDebugWindow
 {
@@ -30,7 +30,7 @@ internal static class FinDebugWindow
         catch (Exception ex)
         {
             if (!_failureLogged)
-                DefaultCategory.Log.Warning($"[KSAero] Fin window failed (logged once): {ex}");
+                DefaultCategory.Log.Warning($"[KSAero] Control surface window failed (logged once): {ex}");
             _failureLogged = true;
         }
     }
@@ -40,39 +40,46 @@ internal static class FinDebugWindow
         Vehicle? vehicle = Program.ControlledVehicle;
         if (vehicle == null || vehicle.IsDisposed)
             return;
-        FinActuators.CollectFins(vehicle, Fins);
+        SurfaceActuators.CollectSurfaces(vehicle, Fins);
         if (Fins.Count == 0)
             return;
 
         UpdateStatistics(vehicle);
 
-        bool open = ImGui.Begin("KSAero fins", ImGuiWindowFlags.AlwaysAutoResize);
+        bool open = ImGui.Begin("KSAero control surfaces", ImGuiWindowFlags.AlwaysAutoResize);
         try
         {
             if (!open)
                 return;
 
-            float max = FinActuators.MaxDeflectionDeg;
-            if (ImGui.SliderFloat("All fins", ref _all, -max, max, "%.1f deg"))
+            float min = 0f, max = 0f;
+            foreach (Part surface in Fins)
+            {
+                SurfaceSpec spec = SurfaceActuators.SpecOf(surface)!;
+                min = Math.Min(min, (float)spec.MinDeg);
+                max = Math.Max(max, (float)spec.MaxDeg);
+            }
+            if (ImGui.SliderFloat("All surfaces", ref _all, min, max, "%.1f deg"))
             {
                 foreach (Part fin in Fins)
-                    FinActuators.StateOf(fin).CommandDeg = _all;
+                    SurfaceActuators.StateOf(fin).CommandDeg = _all;
             }
             if (ImGui.Button("Zero all"))
             {
                 _all = 0f;
                 foreach (Part fin in Fins)
-                    FinActuators.StateOf(fin).CommandDeg = 0f;
+                    SurfaceActuators.StateOf(fin).CommandDeg = 0f;
             }
 
             ImGui.Separator();
             for (int i = 0; i < Fins.Count; i++)
             {
                 Part fin = Fins[i];
-                FinActuators.FinState state = FinActuators.StateOf(fin);
+                SurfaceActuators.SurfaceState state = SurfaceActuators.StateOf(fin);
+                SurfaceSpec finSpec = SurfaceActuators.SpecOf(fin)!;
                 ImGui.PushID(i);
                 float command = state.CommandDeg;
-                if (ImGui.SliderFloat(Format("Fin {0}", i + 1), ref command, -max, max, "%.1f deg"))
+                if (ImGui.SliderFloat(Format("{0} {1}", finSpec.Kind, i + 1), ref command, (float)finSpec.MinDeg, (float)finSpec.MaxDeg, "%.1f deg"))
                     state.CommandDeg = command;
                 ImGui.SameLine();
                 ImGui.TextDisabled(Format("at {0,5:F1}  {1}", state.CurrentDeg, fin.Template.DisplayName));
@@ -80,18 +87,24 @@ internal static class FinDebugWindow
             }
 
             ImGui.Separator();
-            ImGui.SliderFloat("Max deflection", ref FinActuators.MaxDeflectionDeg, 1f, 60f, "%.0f deg");
-            ImGui.SliderFloat("Rate", ref FinActuators.RateDegPerSecond, 1f, 360f, "%.0f deg/s");
+            float finMax = (float)SurfaceSpecs.Fin.MaxDeg, finRate = (float)SurfaceSpecs.Fin.RateDegS;
+            if (ImGui.SliderFloat("Fin max deflection", ref finMax, 1f, 60f, "%.0f deg"))
+                (SurfaceSpecs.Fin.MinDeg, SurfaceSpecs.Fin.MaxDeg) = (-finMax, finMax);
+            if (ImGui.SliderFloat("Fin rate", ref finRate, 1f, 360f, "%.0f deg/s"))
+                SurfaceSpecs.Fin.RateDegS = finRate;
+            float flapRate = (float)SurfaceSpecs.Flap10m.RateDegS;
+            if (ImGui.SliderFloat("Flap rate", ref flapRate, 1f, 360f, "%.0f deg/s"))
+                SurfaceSpecs.Flap10m.RateDegS = SurfaceSpecs.Flap7m.RateDegS = flapRate;
 
             ImGui.Separator();
-            ImGui.Text(Format("Fin poses {0}/s (panels turned in place, no re-mesh)", _posesPerSecond));
+            ImGui.Text(Format("Surface poses {0}/s (panels turned in place, no re-mesh)", _posesPerSecond));
             if (vehicle.Parts?.Aerodynamics?.Mesh is { } mesh)
             {
-                (int fins, int panels) = FinAeroPanels.Describe(mesh);
-                ImGui.Text(Format("Aero mesh: {0} fin panels on {1} fins, {2} panels in all",
+                (int fins, int panels) = SurfaceAeroPanels.Describe(mesh);
+                ImGui.Text(Format("Aero mesh: {0} surface panels on {1} surfaces, {2} panels in all",
                     panels, fins, mesh.SolidPanels.Length + mesh.SheetPanels.Length));
                 if (fins > 0 && panels == 0)
-                    ImGui.TextDisabled("No fin panels found: the fins will not change the aero.");
+                    ImGui.TextDisabled("No surface panels found: the surfaces will not change the aero.");
             }
             ImGui.Text(Format("Physics waiting on aero rebuilds: {0:F1} ms/s, longest {1:F1} ms",
                 _lastWait.TotalMs, _lastWait.MaxMs));
@@ -108,14 +121,14 @@ internal static class FinDebugWindow
         if (double.IsNaN(_windowStart))
         {
             _windowStart = now;
-            _posesAtWindowStart = FinActuators.PoseCount;
+            _posesAtWindowStart = SurfaceActuators.PoseCount;
             return;
         }
         if (now - _windowStart < 1.0)
             return;
         double span = now - _windowStart;
-        _posesPerSecond = (int)Math.Round((FinActuators.PoseCount - _posesAtWindowStart) / span);
-        _posesAtWindowStart = FinActuators.PoseCount;
+        _posesPerSecond = (int)Math.Round((SurfaceActuators.PoseCount - _posesAtWindowStart) / span);
+        _posesAtWindowStart = SurfaceActuators.PoseCount;
         _windowStart = now;
         if (vehicle.Parts is { } tree)
             _lastWait = AeroWaitMeter.Take(tree);

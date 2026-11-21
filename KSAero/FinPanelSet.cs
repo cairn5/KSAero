@@ -6,9 +6,11 @@ using KSA.Aero;
 namespace KSAero;
 
 /// <summary>
-/// The sheet panels of one fin blade in a stock aero mesh, and their geometry at rest. Turning the
-/// fin rewrites those panels in place, a rigid rotation about the hinge, instead of re-meshing the
-/// vehicle. The mesh is always built with the blade at rest (see <see cref="FinAeroPanels"/>), so
+/// The sheet panels of one moving control surface (a fin blade or a flap) in a stock aero mesh, and
+/// their geometry at rest. Turning the surface rewrites those panels in place, a rigid rotation about
+/// an axis through a hinge point, instead of re-meshing the vehicle: a fin turns about its span axis,
+/// a flap about its root edge, and <see cref="Pose"/> takes either. The mesh is always built with the
+/// surface at rest (see <see cref="SurfaceAeroPanels"/>), so
 /// the geometry captured here is the rest geometry and every pose is computed from it, with no drift.
 ///
 /// A thin blade becomes a zero-depth sheet in the mesh (thinner than a quarter panel width; the
@@ -48,7 +50,7 @@ public sealed class FinPanelSet
     public ReadOnlySpan<int> Panels => _panels;
 
     /// <summary>
-    /// The sheet panels lying in a blade's box, in the mesh's frame: centroid inside the box grown by
+    /// The sheet panels lying in a moving subpart's box, in the mesh's frame: centroid inside the box grown by
     /// a quarter panel width (stock's warped panels at a fin root sit up to a seventh of a panel off
     /// the plane, and must turn with the rest), and normal within about 18 degrees of the box's
     /// thinnest axis.
@@ -101,7 +103,7 @@ public sealed class FinPanelSet
     }
 
     /// <summary>
-    /// Writes the panels turned from rest by <paramref name="turn"/> about <paramref name="hinge"/>,
+    /// Writes the panels turned from rest by <paramref name="turn"/> about an axis through <paramref name="hinge"/>,
     /// and brings the surface flow up to date with them if there is one.
     /// </summary>
     public void Pose(AeroSurface surface, AeroSurfaceFlow? flow, Vector3 hinge, Quaternion turn)
