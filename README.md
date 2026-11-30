@@ -81,7 +81,43 @@ pitch the nose one way and forward flaps out the other, one side out rolls and y
   [KSAero/KSAeroParts.xml](KSAero/KSAeroParts.xml). The collider is 10 mm thick, so stock's aero
   mesh always makes it a zero-depth sheet. KSAero knows its surfaces by those subparts' ids, each
   with a `SurfaceSpec`: the hinge axis and pivot in the part's frame (a fin's span axis, part X
-  through the origin; a flap's root edge, part Z through the origin), the range and the rate.
+  through the origin; a flap's root edge, part Z through the origin), the range and the rate. The
+  ids and settings are declared in [KSAero/KSAeroSurfaces.xml](KSAero/KSAeroSurfaces.xml), which
+  `SurfaceCatalog` reads once every mod has loaded.
+
+### Surfaces from other mods
+
+Any parts mod can have KSAero move its surfaces, and AFC fly them, with no code and no change to
+KSAero: ship a `KSAeroSurfaces.xml` in the mod's folder. KSAero reads one from every enabled mod
+(its own first) and logs what it found and any problems. Don't list it in `mod.toml`: the game
+itself doesn't read it.
+
+```xml
+<KSAeroSurfaces>
+  <!-- An all-moving fin: turns about part X through the part origin. -->
+  <Fin MaxDeg="45" RateDegS="30">
+    <Subpart Id="MyMod_Subpart_FinBlade" />
+  </Fin>
+  <!-- A hinged flap: folds about part Z through the part origin, from tucked against the hull
+       (towards part +Y) to straight out (part -X), built RestFoldDeg out from tucked. -->
+  <Flap FoldRangeDeg="90" RestFoldDeg="60" RateDegS="30">
+    <Subpart Id="MyMod_Subpart_FlapPort" />
+    <Subpart Id="MyMod_Subpart_FlapStarboard" />
+  </Flap>
+</KSAeroSurfaces>
+```
+
+* **Settings.** Every setting is optional and defaults to KSAero's own: fins ±45° at 30°/s; flaps a
+  90° fold built 60° out, at 30°/s. A fin's `MinDeg` defaults to −`MaxDeg`.
+* **Hinge.** `<Axis X Y Z/>` and `<Pivot X Y Z/>` children give a surface its own hinge in part
+  coordinates.
+* **Subparts.** An entry's subparts share one spec. List a surface's look subpart beside its
+  collider subpart where they are separate.
+* **Collider.** Each moving subpart carries a thin box collider, as KSAero's own do. The rest pose
+  (0 deflection) must lie inside the range, because every aero mesh is gathered there.
+* **Duplicates.** A subpart declared twice keeps its first declaration.
+
+[KSAStarship](../KSAStarship) declares its Starship flaps this way.
 * Once a frame, at the start of `PartTree.FlushDirtyDerived` (a Harmony prefix), `SurfaceActuators`
   steps each surface towards its command at the actuator rate and re-poses the moving subparts
   about the hinge, as `KeyframeAnimationModule` poses a subpart with a supplemental rotation. That is
@@ -122,6 +158,26 @@ hull one way and forward flaps out the other, and one side out rolls and yaws it
 re-mesh at the same fold the force change from turning the panels points broadly the same way but
 differs in size, and at +30 deg the drag part even differs in sign: a re-mesh of a 5 m flap at 1.6 m
 panels is coarse, as with the fins above.
+
+### A finer mesh for vehicles with surfaces
+
+Stock meshes a whole vehicle at one panel width, its main section over 8, so a fin or flap cannot be
+meshed finer alone. A vehicle that carries a KSAero surface is meshed at 32 panels across instead
+(`SurfaceMeshing`: `AeroMeshSource.Gather` marks its shape set, and `AeroAssembly.Build` meshes a marked
+one finer, its panel cap raised from 1500 to 24000); every other vehicle is meshed as stock meshes it.
+Offline, on the 9 m hull with four flaps, the aft flaps out pitch it this much harder than at stock's
+width, with the cost of the mesh build and of one step's flow and loads:
+
+| Panels across | Panels | Aft flaps out, pitch | Build | Flow and loads a step |
+|---|---|---|---|---|
+| 8 (stock) | 458 | 1.00x | 5 ms | 0.26 ms |
+| 12 | 1050 | 1.95x | 9 ms | 0.54 ms |
+| 16 | 1590 | 2.16x | 13 ms | 0.77 ms |
+| 24 | 3210 | 2.00x | 34 ms | 1.37 ms |
+
+The authority settles from 16 on, so stock's width gives the flaps about half of it. KSAStarship's
+flap pairs on 8-10 m hulls pitch 1.4-2.1x harder at 16 than at 8. The area a flap keeps, counted in
+nominal panels, is not a fair measure at finer widths; the moment is.
 
 ## Tests
 

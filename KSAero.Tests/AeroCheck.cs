@@ -63,11 +63,140 @@ internal static class AeroCheck
             }
     }
 
+    /// <summary>
+    /// KSAStarship's flaps, from that mod's generated asset XML when it is checked out beside this
+    /// repo (or at KSASTARSHIP_ASSETS): each flap's box, as a mirror pair on 8-10 m hulls, meshed by
+    /// stock. Their boxes ride on an unposed subpart, so the rest pose is the box's own.
+    /// </summary>
+    internal static void StarshipCoverage(Action<bool, string> check, float across = 8f)
+    {
+        string path = Environment.GetEnvironmentVariable("KSASTARSHIP_ASSETS")
+            ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "KSAStarship", "mod", "KSAStarshipAssets.xml"));
+        if (!File.Exists(path))
+        {
+            Console.WriteLine($"aero: KSAStarship's assets not found at {path} (set KSASTARSHIP_ASSETS); its flaps not meshed");
+            return;
+        }
+        XElement root = XDocument.Load(path).Root!;
+        double Attr(XElement? e, string name) => e?.Attribute(name) is { } a ? double.Parse(a.Value, CultureInfo.InvariantCulture) : 0.0;
+        double3 Vec(XElement? e) => new(Attr(e, "X"), Attr(e, "Y"), Attr(e, "Z"));
+        foreach (string id in SurfaceSpecs.ByMovingSubpart.Keys.Where(k => k.StartsWith("KSAStarship_", StringComparison.Ordinal)))
+        {
+            XElement? sub = root.Elements("SubPart").SingleOrDefault(e => (string?)e.Attribute("Id") == id);
+            check(sub != null, $"aero: KSAStarship surface subpart {id} is defined in its XML");
+            XElement? box = sub?.Descendants("Box").SingleOrDefault();
+            check(box != null, $"aero: {id} has one box collider");
+            if (box == null)
+                continue;
+            double3 center = Vec(box.Element("LocationAsmb"));
+            doubleQuat rot = QuaternionEx.CreateFromXyzRadians(Vec(box.Element("Collider2Asmb")));
+            var half = new Vector3((float)(0.5 * Attr(box.Element("LengthX"), "M")), (float)(0.5 * Attr(box.Element("LengthY"), "M")), (float)(0.5 * Attr(box.Element("LengthZ"), "M")));
+            SurfaceSpec spec = SurfaceSpecs.Of(id)!;
+            foreach (float radius in new[] { 4.0f, 4.5f, 5.0f })
+            {
+                List<Flap> flaps = PairOf((center, rot, half), spec, radius, -FlapStation * radius / HullRadius, 1.0);
+                using Built built = Build(flaps, _ => 0.0, radius, SurfaceMeshing.Settings(across));
+                (Vector3 c, Quaternion q) = flaps[0].BoxAt(0.0);
+                int n = FinPanelSet.Select(built.Mesh.Surface, c, q, flaps[0].Half, built.Mesh.PanelWidth).PanelCount;
+                double area = 4.0 * flaps[0].Half.X * flaps[0].Half.Y;
+                double kept = n * built.Mesh.PanelWidth * built.Mesh.PanelWidth / area;
+                // The pair's authority: both out against both at rest, pitch moment per q about the hull centre, belly first.
+                var sets = flaps.Select(f => { (Vector3 fc, Quaternion fq) = f.BoxAt(0.0); return FinPanelSet.Select(built.Mesh.Surface, fc, fq, f.Half, built.Mesh.PanelWidth); }).ToList();
+                var fpool = new BufferPool();
+                var flow = new AeroSurfaceFlow(built.Mesh.Surface, fpool);
+                var law = new LocalInclinationLaw(Mach, Gamma);
+                SkinFrictionLaw friction = default;
+                float PitchAt(double deg)
+                {
+                    for (int i = 0; i < flaps.Count; i++)
+                        sets[i].Pose(built.Mesh.Surface, flow, flaps[i].Hinge, flaps[i].Spec.VehicleTurn(flaps[i].Part2Vehicle, deg).ToBepuNormalized());
+                    flow.Update(Flow);
+                    return law.ComputeLoads(flow, in friction, Flow, Vector3.Zero, Vector3.Zero).MomentPerDynamicPressure.X;
+                }
+                float authority = PitchAt(spec.MaxDeg) - PitchAt(0.0);
+                fpool.Clear();
+                Console.WriteLine(FormattableString.Invariant($"aero: {id} on a {2 * radius} m hull, {across:F0} across: {n} panels of {built.Mesh.PanelWidth:F2} m, about {100 * kept:F0}% of its {area:F1} m2; the pair out pitches {authority:F1} m3"));
+                check(n >= 4 && kept >= 0.3, FormattableString.Invariant($"aero: {id} on a {2 * radius} m hull keeps at least 4 panels and 30% of its area in the mesh"));
+            }
+        }
+    }
+
+    /// <summary>
+    /// THE MESH FINER, for vehicles with surfaces (SurfaceMeshing): the 9 m hull with its four flaps meshed
+    /// at 8 (stock), 12, 16, 24 and 32 panels across the main section. For each: how much of each flap's area the
+    /// mesh keeps, the panels in all, the mesh build, one step's flow and loads, and what the aft flaps
+    /// out do to the pitch, the authority the flaps actually have.
+    /// </summary>
+    internal static void Fineness(XDocument xml, Action<bool, string> check)
+    {
+        var flaps = new List<Flap>();
+        flaps.AddRange(Pair(xml, "7m", HullRadius, FlapStation));
+        flaps.AddRange(Pair(xml, "10m", HullRadius, -FlapStation));
+        double stockAuthority = double.NaN;
+        foreach (float across in new[] { 8f, 12f, 16f, 24f, 32f })
+        {
+            var settings = SurfaceMeshing.Settings(across);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double buildMs = double.PositiveInfinity;
+            Built? built = null;
+            for (int run = 0; run < 3; run++)
+            {
+                built?.Dispose();
+                clock.Restart();
+                built = Build(flaps, _ => 0.0, HullRadius, settings);
+                buildMs = Math.Min(buildMs, clock.Elapsed.TotalMilliseconds);
+            }
+            AeroMesh mesh = built!.Mesh;
+            var sets = new List<FinPanelSet>();
+            var kept = new List<double>();
+            foreach (Flap flap in flaps)
+            {
+                (Vector3 c, Quaternion r) = flap.BoxAt(0.0);
+                FinPanelSet set = FinPanelSet.Select(mesh.Surface, c, r, flap.Half, mesh.PanelWidth);
+                sets.Add(set);
+                kept.Add(set.PanelCount * mesh.PanelWidth * mesh.PanelWidth / (4.0 * flap.Half.X * flap.Half.Y));
+            }
+            var pool = new BufferPool();
+            var flow = new AeroSurfaceFlow(mesh.Surface, pool);
+            var law = new LocalInclinationLaw(Mach, Gamma);
+            SkinFrictionLaw friction = default;
+            Vector3 Pitch(Func<int, double> deg)
+            {
+                for (int i = 0; i < flaps.Count; i++)
+                    sets[i].Pose(mesh.Surface, flow, flaps[i].Hinge, flaps[i].Spec.VehicleTurn(flaps[i].Part2Vehicle, deg(i)).ToBepuNormalized());
+                flow.Update(Flow);
+                return law.ComputeLoads(flow, in friction, Flow, Vector3.Zero, Vector3.Zero).MomentPerDynamicPressure;
+            }
+            Vector3 rest = Pitch(_ => 0.0);
+            double stepMs = double.PositiveInfinity;
+            for (int run = 0; run < 10; run++)
+            {
+                clock.Restart();
+                Pitch(_ => 0.0);
+                stepMs = Math.Min(stepMs, clock.Elapsed.TotalMilliseconds);
+            }
+            double authority = Pitch(i => flaps[i].Name.StartsWith("aft", StringComparison.Ordinal) ? flaps[i].Spec.MaxDeg : 0.0).X - rest.X;
+            Pitch(_ => 0.0);
+            if (across == 8f)
+                stockAuthority = authority;
+            Console.WriteLine(FormattableString.Invariant(
+                $"aero: {across:F0} across: panels {mesh.PanelWidth:F2} m, {mesh.SolidPanels.Length} solid + {mesh.SheetPanels.Length} sheet; fwd flaps keep {100 * kept[0]:F0}%, aft {100 * kept[2]:F0}%; build {buildMs:F1} ms, flow and loads {stepMs:F2} ms; aft flaps out pitch {authority:F1} m3 ({authority / stockAuthority:F2}x stock)"));
+            check(kept[2] >= 0.3 && kept[0] >= 0.3, FormattableString.Invariant($"aero: at {across:F0} across the flaps keep at least 30% of their area"));
+            built.Dispose();
+            pool.Clear();
+        }
+    }
+
     /// <summary>A right and left flap of a size at a station along the hull, seated as the editor would.</summary>
     private static List<Flap> Pair(XDocument xml, string size, float radius, float station, double scale = 1.0)
     {
-        (double3 restCenter, doubleQuat restRot, Vector3 half) = RestBox(xml, size);
-        SurfaceSpec spec = SurfaceSpecs.Of($"KSAero_Subpart_Flap{size}")!;
+        return PairOf(RestBox(xml, size), SurfaceSpecs.Of($"KSAero_Subpart_Flap{size}")!, radius, station, scale);
+    }
+
+    /// <summary>A right and left flap with a given rest box, at a station along the hull, seated as the editor would.</summary>
+    private static List<Flap> PairOf((double3 Center, doubleQuat Rotation, Vector3 Half) rest, SurfaceSpec spec, float radius, float station, double scale)
+    {
+        (double3 restCenter, doubleQuat restRot, Vector3 half) = rest;
         string end = station > 0 ? "fwd" : "aft";
         return
         [
@@ -179,7 +308,7 @@ internal static class AeroCheck
         public void Dispose() => pool.Clear();
     }
 
-    private static Built Build(List<Flap> flaps, Func<int, double> deg, float hullRadius = HullRadius)
+    private static Built Build(List<Flap> flaps, Func<int, double> deg, float hullRadius = HullRadius, AeroBodySettings? settings = null)
     {
         var builder = new AeroShapeSetBuilder();
         builder.Add(new AeroShape(AeroShapeKind.Cylinder, Quaternion.Identity, Vector3.Zero, new Vector3(hullRadius, HullHalfLength * hullRadius / HullRadius, 0f)), 0);
@@ -189,7 +318,7 @@ internal static class AeroCheck
             builder.Add(new AeroShape(AeroShapeKind.Box, r, c, flaps[i].Half), i + 1);
         }
         var pool = new BufferPool();
-        AeroMesh mesh = AeroAssembly.Build(builder.Build(), new AeroBodySettings(), null, pool, out _);
+        AeroMesh mesh = AeroAssembly.Build(builder.Build(), settings ?? new AeroBodySettings(), null, pool, out _);
         return new Built(mesh, pool);
     }
 

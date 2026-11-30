@@ -13,6 +13,7 @@
     <!-- For the offline aero check (FinPanelSet). Never deployed from here. -->
     <ProjectReference Include="..\KSAero\KSAero.csproj" AdditionalProperties="DeployToMods=false;GenerateLaunchProfile=false" />
     <None Include="..\KSAero\KSAeroParts.xml" Link="KSAeroParts.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\KSAero\KSAeroSurfaces.xml" Link="KSAeroSurfaces.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="KSA">

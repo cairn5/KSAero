@@ -87,14 +87,26 @@ internal static class FinDebugWindow
             }
 
             ImGui.Separator();
-            float finMax = (float)SurfaceSpecs.Fin.MaxDeg, finRate = (float)SurfaceSpecs.Fin.RateDegS;
-            if (ImGui.SliderFloat("Fin max deflection", ref finMax, 1f, 60f, "%.0f deg"))
-                (SurfaceSpecs.Fin.MinDeg, SurfaceSpecs.Fin.MaxDeg) = (-finMax, finMax);
-            if (ImGui.SliderFloat("Fin rate", ref finRate, 1f, 360f, "%.0f deg/s"))
-                SurfaceSpecs.Fin.RateDegS = finRate;
-            float flapRate = (float)SurfaceSpecs.Flap10m.RateDegS;
-            if (ImGui.SliderFloat("Flap rate", ref flapRate, 1f, 360f, "%.0f deg/s"))
-                SurfaceSpecs.Flap10m.RateDegS = SurfaceSpecs.Flap7m.RateDegS = flapRate;
+            // Tunes every installed surface of a kind at once, starting from the first one's settings.
+            SurfaceSpec[] finSpecs = SurfaceSpecs.All().Where(s => s.Kind == SurfaceKind.Fin).ToArray();
+            SurfaceSpec[] flapSpecs = SurfaceSpecs.All().Where(s => s.Kind == SurfaceKind.Flap).ToArray();
+            if (finSpecs.Length > 0)
+            {
+                float finMax = (float)finSpecs[0].MaxDeg, finRate = (float)finSpecs[0].RateDegS;
+                if (ImGui.SliderFloat("Fin max deflection", ref finMax, 1f, 60f, "%.0f deg"))
+                    foreach (SurfaceSpec s in finSpecs)
+                        (s.MinDeg, s.MaxDeg) = (-finMax, finMax);
+                if (ImGui.SliderFloat("Fin rate", ref finRate, 1f, 360f, "%.0f deg/s"))
+                    foreach (SurfaceSpec s in finSpecs)
+                        s.RateDegS = finRate;
+            }
+            if (flapSpecs.Length > 0)
+            {
+                float flapRate = (float)flapSpecs[0].RateDegS;
+                if (ImGui.SliderFloat("Flap rate", ref flapRate, 1f, 360f, "%.0f deg/s"))
+                    foreach (SurfaceSpec s in flapSpecs)
+                        s.RateDegS = flapRate;
+            }
 
             ImGui.Separator();
             ImGui.Text(Format("Surface poses {0}/s (panels turned in place, no re-mesh)", _posesPerSecond));

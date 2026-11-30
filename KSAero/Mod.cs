@@ -8,7 +8,8 @@ namespace KSAero;
 /// <summary>
 /// KSAero adds control surfaces for KSA's stock aerodynamics, all-moving fins and hinged flaps: parts
 /// in KSAeroParts.xml, moved by <see cref="SurfaceActuators"/>. Stock aero builds its mesh from part
-/// colliders, so a moved surface is flown as it is posed.
+/// colliders, so a moved surface is flown as it is posed. Other parts mods' surfaces are moved the
+/// same way when they declare them in a KSAeroSurfaces.xml of their own (<see cref="SurfaceCatalog"/>).
 /// </summary>
 [StarMapMod]
 public sealed class Mod
@@ -27,6 +28,16 @@ public sealed class Mod
         string gameVersion = VersionInfo.Current.VersionString;
         if (gameVersion != TestedGameVersion)
             DefaultCategory.Log.Warning($"[KSAero] Tested against {TestedGameVersion}, current is {gameVersion}.");
+
+        // Which subparts are surfaces: KSAero's own and any other mod's, from each mod's KSAeroSurfaces.xml.
+        try
+        {
+            SurfaceCatalog.LoadFromMods();
+        }
+        catch (Exception ex)
+        {
+            DefaultCategory.Log.Warning($"[KSAero] Could not read the mods' {SurfaceCatalog.FileName} files, no surfaces will move: {ex}");
+        }
 
         var harmony = new Harmony(HarmonyId);
         try
@@ -53,6 +64,13 @@ public sealed class Mod
             AccessTools.Method(typeof(KSA.Aero.AeroMeshSource), nameof(KSA.Aero.AeroMeshSource.Gather)),
             prefix: new HarmonyMethod(typeof(SurfaceAeroPanels), nameof(SurfaceAeroPanels.GatherPrefix)),
             postfix: new HarmonyMethod(typeof(SurfaceAeroPanels), nameof(SurfaceAeroPanels.GatherPostfix)));
+        // A vehicle with surfaces is meshed finer (SurfaceMeshing): Gather marks its shape set, the build meshes a marked one at SurfaceMeshing.PanelsAcross.
+        harmony.Patch(
+            AccessTools.Method(typeof(KSA.Aero.AeroMeshSource), nameof(KSA.Aero.AeroMeshSource.Gather)),
+            postfix: new HarmonyMethod(typeof(SurfaceMeshing), nameof(SurfaceMeshing.GatherPostfix)));
+        harmony.Patch(
+            AccessTools.Method(typeof(KSA.Aero.AeroAssembly), nameof(KSA.Aero.AeroAssembly.Build)),
+            prefix: new HarmonyMethod(typeof(SurfaceMeshing), nameof(SurfaceMeshing.BuildPrefix)));
         harmony.Patch(
             AccessTools.Method(typeof(PartTree), nameof(PartTree.AwaitAerodynamics)),
             prefix: new HarmonyMethod(typeof(AeroWaitMeter), nameof(AeroWaitMeter.Prefix)),

@@ -102,23 +102,27 @@ public sealed class SurfaceSpec
 }
 
 /// <summary>
-/// The settings of every KSAero control surface, keyed by the template ids of the subparts that
-/// move. Only subparts with one of these ids are turned, and a part with one is a control surface.
-/// All are KSAero's own, so no stock part is ever taken for one. A subpart that is only the look of
-/// a surface (a scaled stock mesh, whose scale would scale a collider on it) turns with it.
+/// The control surfaces KSAero moves, keyed by the template ids of the subparts that move. Only
+/// subparts with one of these ids are turned, and a part with one is a control surface. A subpart
+/// that is only the look of a surface (a scaled stock mesh, whose scale would scale a collider on it)
+/// turns with it.
 ///
-/// Mods cannot add XML module types, so these live here rather than in KSAeroParts.xml.
+/// Mods cannot add XML module types, so surfaces are declared in a file of KSAero's own,
+/// KSAeroSurfaces.xml, which any mod may ship in its folder: KSAero's own fins and flaps are listed
+/// in its own, and another parts mod lists its surfaces in its own, with no change to KSAero.
+/// <see cref="SurfaceCatalog"/> reads them all once every mod has loaded and installs them here.
+/// The defaults below are what a surface gets when its entry leaves a setting out.
 /// </summary>
 public static class SurfaceSpecs
 {
-    /// <summary>The all-moving fins: +/-45 deg about the span at 30 deg/s. Shared by every fin size.</summary>
-    public static readonly SurfaceSpec Fin = new(SurfaceKind.Fin, double3.UnitX, double3.Zero, -45.0, 45.0, 30.0);
+    /// <summary>Fin defaults: +/-45 deg about the span (part X through the origin) at 30 deg/s.</summary>
+    public const double FinMaxDeg = 45.0, FinRateDegS = 30.0;
 
     /// <summary>
-    /// The flaps. Starship's flaps sweep about a quarter turn, from folded flat against the leeward
-    /// hull to standing straight out, and fly the belly flop partly out, differential for roll and
-    /// yaw and fore/aft for pitch. So the travel is 90 deg and the slew 30 deg/s, a full sweep in 3 s,
-    /// as the flight videos look; SpaceX publish neither figure, so these are estimates.
+    /// Flap defaults. Starship's flaps sweep about a quarter turn, from folded flat against the
+    /// leeward hull to standing straight out, and fly the belly flop partly out, differential for
+    /// roll and yaw and fore/aft for pitch. So the travel is 90 deg and the slew 30 deg/s, a full
+    /// sweep in 3 s, as the flight videos look; SpaceX publish neither figure, so these are estimates.
     ///
     /// The flap is built (rest, 0 deflection) 60 deg out, so the controller works either side of
     /// it: -60 tucked, +30 straight out. Not half out at 45: the aero mesh is gathered at rest and
@@ -128,24 +132,23 @@ public static class SurfaceSpecs
     /// </summary>
     public const double FlapFoldRangeDeg = 90.0, FlapRestFoldDeg = 60.0, FlapRateDegS = 30.0;
 
-    /// <summary>The 10 m flap (10 m chord, 5 m span), for the aft pair of a 9 m class hull.</summary>
-    public static readonly SurfaceSpec Flap10m = SurfaceSpec.Flap(FlapFoldRangeDeg, FlapRestFoldDeg, FlapRateDegS);
+    /// <summary>A fin with these settings: it turns about part X through the part origin.</summary>
+    public static SurfaceSpec Fin(double maxDeg = FinMaxDeg, double rateDegS = FinRateDegS) =>
+        new(SurfaceKind.Fin, double3.UnitX, double3.Zero, -maxDeg, maxDeg, rateDegS);
 
-    /// <summary>The 7 m flap (7 m chord, 4 m span), for the forward pair.</summary>
-    public static readonly SurfaceSpec Flap7m = SurfaceSpec.Flap(FlapFoldRangeDeg, FlapRestFoldDeg, FlapRateDegS);
+    private static volatile IReadOnlyDictionary<string, SurfaceSpec> _byMovingSubpart =
+        new Dictionary<string, SurfaceSpec>(StringComparer.Ordinal);
 
-    public static readonly IReadOnlyDictionary<string, SurfaceSpec> ByMovingSubpart = new Dictionary<string, SurfaceSpec>(StringComparer.Ordinal)
-    {
-        ["KSAero_Subpart_FinBlade1m"] = Fin,
-        ["KSAero_Subpart_FinBlade2m"] = Fin,
-        ["KSAero_Subpart_FinBlade3m"] = Fin,
-        ["KSAero_Subpart_FinBladeLook3m"] = Fin,
-        ["KSAero_Subpart_Flap10m"] = Flap10m,
-        ["KSAero_Subpart_FlapLook10m"] = Flap10m,
-        ["KSAero_Subpart_Flap7m"] = Flap7m,
-        ["KSAero_Subpart_FlapLook7m"] = Flap7m,
-    };
+    /// <summary>Every surface's spec by moving subpart id, as <see cref="Install"/> last set them. Read from any thread.</summary>
+    public static IReadOnlyDictionary<string, SurfaceSpec> ByMovingSubpart => _byMovingSubpart;
+
+    /// <summary>Replaces the surfaces KSAero knows. Called once, as the game finishes loading (or by the offline tests).</summary>
+    public static void Install(IReadOnlyDictionary<string, SurfaceSpec> surfaces) =>
+        _byMovingSubpart = new Dictionary<string, SurfaceSpec>(surfaces, StringComparer.Ordinal);
 
     public static SurfaceSpec? Of(string subpartTemplateId) =>
-        ByMovingSubpart.TryGetValue(subpartTemplateId, out SurfaceSpec? spec) ? spec : null;
+        _byMovingSubpart.TryGetValue(subpartTemplateId, out SurfaceSpec? spec) ? spec : null;
+
+    /// <summary>The distinct specs installed, each once however many subparts share it.</summary>
+    public static IEnumerable<SurfaceSpec> All() => _byMovingSubpart.Values.Distinct();
 }

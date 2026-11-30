@@ -27,9 +27,69 @@ bool Near(double3 a, double3 b, double tol = 1e-4) => Len(a - b) < tol;
 string S(double3 v) => $"({v.X:F4}, {v.Y:F4}, {v.Z:F4})";
 const double Deg = Math.PI / 180.0;
 
+// ---- The surface catalogue: the file format ----
+
+{
+    XDocument Doc(string body) => XDocument.Parse($"<KSAeroSurfaces>{body}</KSAeroSurfaces>", LoadOptions.SetLineInfo);
+    var table = new Dictionary<string, SurfaceSpec>(StringComparer.Ordinal);
+    var by = new Dictionary<string, string>(StringComparer.Ordinal);
+    var problems = new List<string>();
+    int added = SurfaceCatalog.Read(Doc("""
+        <Fin MaxDeg="20" RateDegS="10"><Subpart Id="A" /><Subpart Id="B" /></Fin>
+        <Flap><Subpart Id="C" /></Flap>
+        <Flap FoldRangeDeg="100" RestFoldDeg="40" RateDegS="15"><Axis X="0" Y="0" Z="-1" /><Pivot X="0.5" /><Subpart Id="D" /></Flap>
+        """), "one", table, by, problems);
+    Check(added == 4 && problems.Count == 0, $"catalogue: a good file adds its 4 subparts with no problems ({added}, {string.Join("; ", problems)})");
+    Check(ReferenceEquals(table["A"], table["B"]), "catalogue: an entry's subparts share one spec");
+    Check(table["A"].Kind == SurfaceKind.Fin && table["A"].MinDeg == -20 && table["A"].MaxDeg == 20 && table["A"].RateDegS == 10 && Near(table["A"].AxisPart, double3.UnitX, 1e-15),
+        "catalogue: a fin takes its settings, MinDeg defaulting to -MaxDeg, hinged on part X");
+    SurfaceSpec c = table["C"];
+    Check(c.Kind == SurfaceKind.Flap && c.MinDeg == -SurfaceSpecs.FlapRestFoldDeg && c.MaxDeg == SurfaceSpecs.FlapFoldRangeDeg - SurfaceSpecs.FlapRestFoldDeg
+        && c.RateDegS == SurfaceSpecs.FlapRateDegS && Near(c.AxisPart, double3.UnitZ, 1e-15) && Near(c.PivotPart, double3.Zero, 1e-15), "catalogue: a bare flap takes the defaults");
+    SurfaceSpec d = table["D"];
+    Check(d.MinDeg == -40 && d.MaxDeg == 60 && d.RestFoldDeg == 40 && d.RateDegS == 15 && Near(d.AxisPart, -double3.UnitZ, 1e-15) && Near(d.PivotPart, new double3(0.5, 0, 0), 1e-15),
+        "catalogue: a flap takes its fold, rate, axis and pivot");
+
+    problems.Clear();
+    added = SurfaceCatalog.Read(Doc("""
+        <Flap><Subpart Id="A" /><Subpart Id="E" /></Flap>
+        <Wing><Subpart Id="F" /></Wing>
+        <Fin MaxDeg="lots"><Subpart Id="G" /></Fin>
+        <Fin MinDeg="5" MaxDeg="30"><Subpart Id="H" /></Fin>
+        <Flap />
+        """), "two", table, by, problems);
+    Check(added == 1 && table.ContainsKey("E") && !table.ContainsKey("F") && !table.ContainsKey("G") && !table.ContainsKey("H"), "catalogue: only the good subpart of a bad file is added");
+    Check(table["A"].Kind == SurfaceKind.Fin && problems.Any(p => p.Contains("A is already declared by one")), "catalogue: a subpart declared twice keeps its first declaration, and says so");
+    Check(problems.Any(p => p.Contains("<Wing>")) && problems.Any(p => p.Contains("\"lots\"")) && problems.Any(p => p.Contains("rest pose")) && problems.Any(p => p.Contains("lists no")),
+        $"catalogue: unknown kinds, bad numbers, rest outside the range and empty entries are reported ({problems.Count})");
+    Check(problems.All(p => p.Contains(" at line ")), "catalogue: problems give the line");
+}
+
+// ---- The surface catalogue: KSAero's own file, and KSAStarship's when it is checked out beside this repo ----
+
+var surfaceFiles = new List<(string, string)> { ("KSAero", Path.Combine(AppContext.BaseDirectory, SurfaceCatalog.FileName)) };
+string starshipSurfaces = Environment.GetEnvironmentVariable("KSASTARSHIP_SURFACES")
+    ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "KSAStarship", "mod", SurfaceCatalog.FileName));
+if (File.Exists(starshipSurfaces))
+    surfaceFiles.Add(("KSAStarship", starshipSurfaces));
+else
+    Console.WriteLine($"catalogue: KSAStarship's {SurfaceCatalog.FileName} not found at {starshipSurfaces} (set KSASTARSHIP_SURFACES); its surfaces not checked");
+{
+    var problems = new List<string>();
+    var counts = new Dictionary<string, int>();
+    SurfaceSpecs.Install(SurfaceCatalog.ReadAll(surfaceFiles, problems, counts));
+    foreach (string p in problems)
+        Console.WriteLine($"catalogue: {p}");
+    Check(problems.Count == 0, "catalogue: the mods' files read with no problems");
+    Check(counts.GetValueOrDefault("KSAero") == 8, $"catalogue: KSAero declares its 8 surface subparts ({counts.GetValueOrDefault("KSAero")})");
+    Console.WriteLine("catalogue: " + string.Join(", ", counts.Select(kv => $"{kv.Key} {kv.Value}")));
+}
+
 // ---- The fin: unchanged ----
 
-SurfaceSpec fin = SurfaceSpecs.Fin;
+SurfaceSpec fin = SurfaceSpecs.Of("KSAero_Subpart_FinBlade1m")!;
+foreach (string id in new[] { "KSAero_Subpart_FinBlade2m", "KSAero_Subpart_FinBlade3m", "KSAero_Subpart_FinBladeLook3m" })
+    Check(ReferenceEquals(SurfaceSpecs.Of(id), fin), $"fin {id} shares the fins' spec");
 Check(fin.Kind == SurfaceKind.Fin && fin.MinDeg == -45.0 && fin.MaxDeg == 45.0 && fin.RateDegS == 30.0, "fin range and rate are +/-45 deg at 30 deg/s");
 var points = new[] { new double3(-0.5, 0, 0), new double3(-1.5, 0.01, 0.7), new double3(0.3, -2, 1.1) };
 foreach (double deg in new[] { -45.0, -12.3, 0.0, 0.1, 30.0, 45.0 })
@@ -49,7 +109,7 @@ Check(finHinge.X == 1.25 && finHinge.Y == -3.5 && finHinge.Z == 7.0, "fin hinge 
 
 // ---- Actuator steps, for both kinds ----
 
-foreach (SurfaceSpec spec in new[] { fin, SurfaceSpecs.Flap10m })
+foreach (SurfaceSpec spec in new[] { fin, SurfaceSpecs.Of("KSAero_Subpart_Flap10m")! })
 {
     double at = 0.0;
     at = spec.Step(at, 1000.0, 0.5);
@@ -65,7 +125,7 @@ foreach (SurfaceSpec spec in new[] { fin, SurfaceSpecs.Flap10m })
 
 // ---- The flaps: spec ----
 
-foreach ((string name, SurfaceSpec spec) in new[] { ("10m", SurfaceSpecs.Flap10m), ("7m", SurfaceSpecs.Flap7m) })
+foreach ((string name, SurfaceSpec spec) in new[] { ("10m", SurfaceSpecs.Of("KSAero_Subpart_Flap10m")!), ("7m", SurfaceSpecs.Of("KSAero_Subpart_Flap7m")!) })
 {
     Check(spec.Kind == SurfaceKind.Flap, $"flap {name} is a flap");
     Check(spec.FoldDeg(spec.MinDeg) == 0.0 && spec.FoldDeg(0.0) == SurfaceSpecs.FlapRestFoldDeg && spec.FoldDeg(spec.MaxDeg) == SurfaceSpecs.FlapFoldRangeDeg,
@@ -81,7 +141,8 @@ double Attr(XElement? e, string name) => e?.Attribute(name) is { } a ? double.Pa
 double3 Vec(XElement? e) => new(Attr(e, "X"), Attr(e, "Y"), Attr(e, "Z"));
 
 var subpartIds = xml.Root!.Elements("SubPart").Select(e => (string)e.Attribute("Id")!).ToHashSet();
-foreach (string id in SurfaceSpecs.ByMovingSubpart.Keys)
+// KSAStarship's surfaces are defined in that mod; AeroCheck meshes them from its XML when it is there.
+foreach (string id in SurfaceSpecs.ByMovingSubpart.Keys.Where(id => id.StartsWith("KSAero_", StringComparison.Ordinal)))
     Check(subpartIds.Contains(id), $"surface subpart {id} is defined in the XML");
 
 foreach ((string name, double chord, double span) in new[] { ("10m", 10.0, 5.0), ("7m", 7.0, 4.0) })
@@ -155,6 +216,9 @@ foreach ((string name, double chord, double span) in new[] { ("10m", 10.0, 5.0),
 // ---- Offline aero: the flaps on a 9 m hull in stock's own mesh ----
 
 AeroCheck.Run(xml, Check);
+AeroCheck.StarshipCoverage(Check);
+AeroCheck.StarshipCoverage(Check, SurfaceMeshing.PanelsAcross);
+AeroCheck.Fineness(xml, Check);
 
 Console.WriteLine(failures == 0 ? $"All {checks} checks passed." : $"{failures} of {checks} checks failed.");
 return failures == 0 ? 0 : 1;
