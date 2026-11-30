@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  KSAero's own control surfaces, declared the way any parts mod declares its own: a
+  KSAeroSurfaces.xml in the mod's folder (see SurfaceCatalog.cs for the format). Each entry's
+  subparts are the ones KSAero turns; a surface's look subpart, where it is separate from its
+  collider subpart, is listed with it. Settings left out take SurfaceSpecs' defaults: fins +/-45 deg
+  at 30 deg/s, flaps a 90 deg fold built 60 deg out at 30 deg/s.
+-->
+<KSAeroSurfaces>
+  <!-- All-moving fins, 1, 2 and 3 m. -->
+  <Fin>
+    <Subpart Id="KSAero_Subpart_FinBlade1m" />
+    <Subpart Id="KSAero_Subpart_FinBlade2m" />
+    <Subpart Id="KSAero_Subpart_FinBlade3m" />
+    <Subpart Id="KSAero_Subpart_FinBladeLook3m" />
+  </Fin>
+
+  <!-- Hinged flap, 10 m chord x 5 m span: the aft pair of a 9 m class hull. -->
+  <Flap>
+    <Subpart Id="KSAero_Subpart_Flap10m" />
+    <Subpart Id="KSAero_Subpart_FlapLook10m" />
+  </Flap>
+
+  <!-- Hinged flap, 7 m chord x 4 m span: the forward pair. -->
+  <Flap>
+    <Subpart Id="KSAero_Subpart_Flap7m" />
+    <Subpart Id="KSAero_Subpart_FlapLook7m" />
+  </Flap>
+</KSAeroSurfaces>

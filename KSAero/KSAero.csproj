@@ -33,6 +33,11 @@
       <HintPath>$(KsaDir)\Brutal.ImGui.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- KSA's KeyHash, which ModLibrary.Find's overloads name (SurfaceCatalog). -->
+    <Reference Include="Planet.Render.Core">
+      <HintPath>$(KsaDir)\Planet.Render.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="BepuPhysics">
       <HintPath>$(KsaDir)\BepuPhysics.dll</HintPath>
       <Private>false</Private>
@@ -49,6 +54,8 @@
     </None>
     <!-- Game content the mod ships beside its DLL: part definitions listed in mod.toml's assets. -->
     <ModContent Include="KSAeroParts.xml" />
+    <!-- Which subparts are KSAero's surfaces; read by SurfaceCatalog along with every other mod's. -->
+    <ModContent Include="KSAeroSurfaces.xml" />
   </ItemGroup>
 
   <!-- Deploy into the game's mods folder on every build, write the StarMap launch profile, and

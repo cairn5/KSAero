@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline checks of the control-surface geometry, run with dotnet run, project KSAero.Tests.
+       No game is launched: the geometry is KSAero's SurfaceSpec, and the aero check builds meshes with
+       KSA's own AeroAssembly. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <KsaDir Condition="'$(KsaDir)' == ''">C:\Program Files\Ahwoo\Games\Kitten Space Agency</KsaDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- For the offline aero check (FinPanelSet). Never deployed from here. -->
+    <ProjectReference Include="..\KSAero\KSAero.csproj" AdditionalProperties="DeployToMods=false;GenerateLaunchProfile=false" />
+    <None Include="..\KSAero\KSAeroParts.xml" Link="KSAeroParts.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\KSAero\KSAeroSurfaces.xml" Link="KSAeroSurfaces.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="KSA">
+      <HintPath>$(KsaDir)\KSA.dll</HintPath>
+    </Reference>
+    <Reference Include="BepuUtilities">
+      <HintPath>$(KsaDir)\BepuUtilities.dll</HintPath>
+    </Reference>
+    <Reference Include="Brutal.Numerics">
+      <HintPath>$(KsaDir)\Brutal.Numerics.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>
