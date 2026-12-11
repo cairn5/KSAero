@@ -14,7 +14,7 @@ namespace KSAero;
 [StarMapMod]
 public sealed class Mod
 {
-    private const string TestedGameVersion = "v2026.11.16.5901";
+    private const string TestedGameVersion = "v2026.12.7.6067";
     private const string HarmonyId = "ksaero";
 
     /// <summary>The KSAero control-surface debug window (FinDebugWindow). Off: AdvancedFlightComputer flies the fins and flaps; set true to drive them by hand.</summary>
