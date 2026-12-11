@@ -5,7 +5,7 @@ aerodynamics builds the vehicle's aero mesh from part colliders and flies it wit
 panel method, so a part that moves its collider is flown where it is. KSAero adds parts that do.
 
 Written against the [StarMap](https://github.com/StarMapLoader/StarMap) loader and tested against
-KSA `v2026.11.16.5901`. Earlier versions replaced stock's drag with a body-of-revolution model;
+KSA `v2026.12.7.6067`. Earlier versions replaced stock's drag with a body-of-revolution model;
 stock aero is better than that now, so it is gone.
 
 ## Parts
