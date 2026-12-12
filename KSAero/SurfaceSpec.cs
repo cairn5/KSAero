@@ -61,6 +61,43 @@ public sealed class SurfaceSpec
     /// </summary>
     public double RestFoldDeg { get; }
 
+    /// <summary>
+    /// The dynamic pressure, Pa, below which the surface is PARKED at <see cref="ParkDeg"/> whatever it is commanded
+    /// (KSAeroSurfaces.xml's ParkBelowKPa): a grid fin zeroed so it lands on a tower's arms as the catch pin it is, a flap
+    /// folded in for a landing. NaN, the default: never parked. It leaves the park once the pressure is back over
+    /// <see cref="UnparkShare"/> of it, so it does not chatter at the line.
+    /// </summary>
+    public double ParkBelowPa { get; init; } = double.NaN;
+
+    /// <summary>The deflection a parked surface is held at, degrees from rest (a flap's ParkFoldDeg less its rest fold).</summary>
+    public double ParkDeg { get; init; }
+
+    /// <summary>
+    /// The park is entered only with an engine lit (ParkOnlyLit="true"): a landing burn, never a glide or a belly flop. Starship's belly flop falls at
+    /// 1.35-1.47 kPa (2026-12-12 17:29) and an orbital entry starts in no air at all, so a park on the pressure alone would fold the flaps mid-flop
+    /// or through the top of an entry. Once in, it holds on the pressure alone: a catch that cuts the engine keeps its surfaces parked.
+    /// </summary>
+    public bool ParkOnlyLit { get; init; }
+
+    /// <summary>A parked surface leaves the park only above this share of <see cref="ParkBelowPa"/>.</summary>
+    public const double UnparkShare = 1.25;
+
+    /// <summary>Whether the surface has a park.</summary>
+    public bool Parks => double.IsFinite(ParkBelowPa) && ParkBelowPa > 0.0;
+
+    /// <summary>
+    /// Whether the surface is parked at a dynamic pressure, Pa, from whether it was: in under <see cref="ParkBelowPa"/> (with an engine lit, for
+    /// <see cref="ParkOnlyLit"/>), out over <see cref="UnparkShare"/> of it, as it was for an unknown pressure.
+    /// </summary>
+    public bool ParkedAt(bool wasParked, double qPa, bool lit = true)
+    {
+        if (!Parks)
+            return false;
+        if (!double.IsFinite(qPa))
+            return wasParked;
+        return wasParked ? qPa < ParkBelowPa * UnparkShare : qPa < ParkBelowPa && (lit || !ParkOnlyLit);
+    }
+
     /// <summary>A flap's fold angle at a deflection: tucked at <see cref="MinDeg"/>, furthest out at <see cref="MaxDeg"/>.</summary>
     public double FoldDeg(double deflectionDeg) => RestFoldDeg + deflectionDeg;
 

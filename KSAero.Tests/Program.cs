@@ -63,6 +63,27 @@ const double Deg = Math.PI / 180.0;
     Check(problems.Any(p => p.Contains("<Wing>")) && problems.Any(p => p.Contains("\"lots\"")) && problems.Any(p => p.Contains("rest pose")) && problems.Any(p => p.Contains("lists no")),
         $"catalogue: unknown kinds, bad numbers, rest outside the range and empty entries are reported ({problems.Count})");
     Check(problems.All(p => p.Contains(" at line ")), "catalogue: problems give the line");
+
+    // The park: a fin at ParkDeg, a flap at ParkFoldDeg (from tucked); none without ParkBelowKPa; outside the range refused.
+    problems.Clear();
+    added = SurfaceCatalog.Read(Doc("""
+        <Fin ParkBelowKPa="2"><Subpart Id="P1" /></Fin>
+        <Flap FoldRangeDeg="60.5" RestFoldDeg="60" ParkBelowKPa="1.5" ParkFoldDeg="0"><Subpart Id="P2" /></Flap>
+        <Fin ParkBelowKPa="2" ParkDeg="60"><Subpart Id="P3" /></Fin>
+        <Fin ParkBelowKPa="-1"><Subpart Id="P4" /></Fin>
+        <Fin ParkBelowKPa="1" ParkOnlyLit="true"><Subpart Id="P5" /></Fin>
+        """), "park", table, by, problems);
+    SurfaceSpec p1 = table["P1"], p2 = table["P2"];
+    SurfaceSpec p5 = table["P5"];
+    Check(p5.ParkOnlyLit && !p1.ParkOnlyLit && !p5.ParkedAt(false, 500.0, lit: false) && p5.ParkedAt(false, 500.0, lit: true) && p5.ParkedAt(true, 500.0, lit: false)
+        && !p5.ParkedAt(true, 1300.0, lit: false) && p1.ParkedAt(false, 500.0, lit: false),
+        "park: ParkOnlyLit enters only with an engine lit and holds on the pressure alone once in");
+    Check(added == 3 && p1.Parks && p1.ParkBelowPa == 2000.0 && p1.ParkDeg == 0.0 && p2.Parks && p2.ParkBelowPa == 1500.0 && p2.ParkDeg == -60.0
+        && !table.ContainsKey("P3") && !table.ContainsKey("P4") && problems.Count(p => p.Contains("the park")) == 2 && !table["E"].Parks,
+        $"catalogue: a fin parks at ParkDeg, a flap at its fold from tucked, a bad park is refused, none by default ({added}, {string.Join("; ", problems)})");
+    Check(p1.ParkedAt(false, 1999.0) && !p1.ParkedAt(false, 2001.0) && p1.ParkedAt(true, 2400.0) && !p1.ParkedAt(true, 2600.0)
+        && p1.ParkedAt(true, double.NaN) && !p1.ParkedAt(false, double.NaN) && !table["E"].ParkedAt(true, 0.0),
+        "park: in under the pressure, out only over 1.25 of it, as it was when the pressure is unknown");
 }
 
 // ---- The surface catalogue: KSAero's own file, and KSAStarship's when it is checked out beside this repo ----
