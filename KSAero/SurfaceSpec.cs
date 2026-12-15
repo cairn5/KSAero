@@ -75,9 +75,47 @@ public sealed class SurfaceSpec
     /// <summary>
     /// The park is entered only with an engine lit (ParkOnlyLit="true"): a landing burn, never a glide or a belly flop. Starship's belly flop falls at
     /// 1.35-1.47 kPa (2026-12-12 17:29) and an orbital entry starts in no air at all, so a park on the pressure alone would fold the flaps mid-flop
-    /// or through the top of an entry. Once in, it holds on the pressure alone: a catch that cuts the engine keeps its surfaces parked.
+    /// or through the top of an entry. Once in, it holds without the engine: a catch that cuts the engine keeps its surfaces parked.
     /// </summary>
     public bool ParkOnlyLit { get; init; }
+
+    /// <summary>
+    /// The air density, kg/m^3, the park needs (ParkMinDensity), whatever the pressure: a landing's slow flight in thick air, not fast flight in thin.
+    /// Without it an ascent or a deorbit burn, its engine lit in next to no air, parked Starship's flaps, and they stayed folded through an entry up to
+    /// the unpark pressure while the RCS held the pitch alone (2026-12-13 to 12-15: 6-7 t of propellant below 1 kPa, against 1.3 t).
+    /// </summary>
+    public double ParkMinDensity { get; init; } = DefaultParkMinDensity;
+
+    /// <summary>The default <see cref="ParkMinDensity"/>, kg/m^3: Earth's air at about 12 km. A landing in thinner air (Mars) needs its own.</summary>
+    public const double DefaultParkMinDensity = 0.3;
+
+    /// <summary>
+    /// The least angle of attack, degrees from nose first (0) to tail first (180), the park is entered at (ParkMinAoADeg): the tail-first hemisphere by
+    /// default, so a landing parks and a liftoff, as lit and as slow in air as thick, does not: the surfaces stay out through the ascent (the user, 2026-12-15).
+    /// </summary>
+    public double ParkMinAoADeg { get; init; } = DefaultParkMinAoADeg;
+
+    /// <summary>The default <see cref="ParkMinAoADeg"/>: anything tail first of broadside.</summary>
+    public const double DefaultParkMinAoADeg = 90.0;
+
+    /// <summary>A parked surface stays parked until the angle of attack is this far under <see cref="ParkMinAoADeg"/>, degrees.</summary>
+    public const double ParkAoAMarginDeg = 10.0;
+
+    /// <summary>The airspeed under which the angle of attack says nothing, m/s: a hover's or a catch's last drift goes any way.</summary>
+    public const double AoAMinSpeedMS = 10.0;
+
+    /// <summary>
+    /// The angle of attack, degrees from nose first, of a craft whose nose is body +X, from its velocity through the air in body axes, m/s; NaN, not
+    /// known, under <see cref="AoAMinSpeedMS"/>.
+    /// </summary>
+    public static double AoADeg(double3 airVelocityBody)
+    {
+        double speed = airVelocityBody.Length();
+        return speed >= AoAMinSpeedMS ? Math.Acos(Math.Clamp(airVelocityBody.X / speed, -1.0, 1.0)) * 180.0 / Math.PI : double.NaN;
+    }
+
+    /// <summary>A parked surface stays parked down to this share of <see cref="ParkMinDensity"/>, so it does not chatter at the line.</summary>
+    public const double ThinAirShare = 0.8;
 
     /// <summary>A parked surface leaves the park only above this share of <see cref="ParkBelowPa"/>.</summary>
     public const double UnparkShare = 1.25;
@@ -86,16 +124,20 @@ public sealed class SurfaceSpec
     public bool Parks => double.IsFinite(ParkBelowPa) && ParkBelowPa > 0.0;
 
     /// <summary>
-    /// Whether the surface is parked at a dynamic pressure, Pa, from whether it was: in under <see cref="ParkBelowPa"/> (with an engine lit, for
-    /// <see cref="ParkOnlyLit"/>), out over <see cref="UnparkShare"/> of it, as it was for an unknown pressure.
+    /// Whether the surface is parked at a dynamic pressure, Pa, an air density, kg/m^3, and an angle of attack, degrees from nose first (<see cref="AoADeg"/>),
+    /// from whether it was: in under <see cref="ParkBelowPa"/> in air of <see cref="ParkMinDensity"/> or more at <see cref="ParkMinAoADeg"/> or more (with an
+    /// engine lit, for <see cref="ParkOnlyLit"/>); out over <see cref="UnparkShare"/> of the pressure, under <see cref="ThinAirShare"/> of the density or
+    /// <see cref="ParkAoAMarginDeg"/> under the angle. What is unknown changes nothing.
     /// </summary>
-    public bool ParkedAt(bool wasParked, double qPa, bool lit = true)
+    public bool ParkedAt(bool wasParked, double qPa, double density, double aoaDeg, bool lit = true)
     {
         if (!Parks)
             return false;
-        if (!double.IsFinite(qPa))
+        if (!double.IsFinite(qPa) || !double.IsFinite(density))
             return wasParked;
-        return wasParked ? qPa < ParkBelowPa * UnparkShare : qPa < ParkBelowPa && (lit || !ParkOnlyLit);
+        return wasParked
+            ? qPa < ParkBelowPa * UnparkShare && density >= ParkMinDensity * ThinAirShare && !(aoaDeg < ParkMinAoADeg - ParkAoAMarginDeg)
+            : qPa < ParkBelowPa && density >= ParkMinDensity && aoaDeg >= ParkMinAoADeg && (lit || !ParkOnlyLit);
     }
 
     /// <summary>A flap's fold angle at a deflection: tucked at <see cref="MinDeg"/>, furthest out at <see cref="MaxDeg"/>.</summary>

@@ -40,7 +40,7 @@ internal static class SurfaceActuators
         /// <summary>Deflection the surface is posed at, a multiple of <see cref="QuantumDeg"/>.</summary>
         public double AppliedDeg;
 
-        /// <summary>Held at its spec's park, whatever it is commanded: the dynamic pressure is under the park's (<see cref="SurfaceSpec.ParkedAt"/>).</summary>
+        /// <summary>Held at its spec's park, whatever it is commanded: the dynamic pressure is under the park's, in air thick enough for it, tail first (<see cref="SurfaceSpec.ParkedAt"/>).</summary>
         public bool Parked;
     }
 
@@ -97,36 +97,35 @@ internal static class SurfaceActuators
             if (vehicle.IsDisposed)
                 continue;
             CollectSurfaces(vehicle, Scratch);
-            double q = double.NaN;
+            (double Q, double Density, double AoADeg)? air = null;
             bool? lit = null;
             for (int i = 0; i < Scratch.Count; i++)
             {
                 if (SpecOf(Scratch[i]) is { Parks: true } parks)
                 {
-                    if (double.IsNaN(q))
-                        q = DynamicPressurePa(vehicle);
+                    air ??= Air(vehicle);
                     if (parks.ParkOnlyLit)
                         lit ??= AnyEngineLit(vehicle);
                 }
-                Step(vehicle, Scratch[i], dt, q, lit ?? true);
+                Step(vehicle, Scratch[i], dt, air ?? (double.NaN, double.NaN, double.NaN), lit ?? true);
             }
         }
         Scratch.Clear();
     }
 
-    /// <summary>The vehicle's dynamic pressure, Pa, as AFC measures it (its air velocity and density); NaN where the game cannot say.</summary>
-    private static double DynamicPressurePa(Vehicle vehicle)
+    /// <summary>The vehicle's dynamic pressure, Pa, as AFC measures it (its air velocity and density), the air's density, kg/m^3, and the angle of attack, degrees from nose first (<see cref="SurfaceSpec.AoADeg"/>); NaN where the game cannot say.</summary>
+    private static (double Q, double Density, double AoADeg) Air(Vehicle vehicle)
     {
         try
         {
             float3 air = PhysicsStates.ComputeAirVelocityBody(vehicle.BubbleOrigin, vehicle.KinematicStates, vehicle.PhysicsEnvironment);
             double v2 = (double)air.X * air.X + (double)air.Y * air.Y + (double)air.Z * air.Z;
-            double q = 0.5 * vehicle.PhysicsEnvironment.AtmosphericDensity * v2;
-            return double.IsFinite(q) ? q : double.NaN;
+            double density = vehicle.PhysicsEnvironment.AtmosphericDensity;
+            return (0.5 * density * v2, density, SurfaceSpec.AoADeg(double3.Unpack(in air)));
         }
         catch (Exception)
         {
-            return double.NaN;
+            return (double.NaN, double.NaN, double.NaN);
         }
     }
 
@@ -151,19 +150,19 @@ internal static class SurfaceActuators
         }
     }
 
-    private static void Step(Vehicle vehicle, Part surface, double dt, double q, bool lit)
+    private static void Step(Vehicle vehicle, Part surface, double dt, (double Q, double Density, double AoADeg) air, bool lit)
     {
         SurfaceSpec? spec = SpecOf(surface);
         if (spec == null)
             return;
         SurfaceState state = StateOf(surface);
-        bool parked = spec.ParkedAt(state.Parked, q, lit);
+        bool parked = spec.ParkedAt(state.Parked, air.Q, air.Density, air.AoADeg, lit);
         if (parked != state.Parked)
         {
             state.Parked = parked;
             DefaultCategory.Log.Info(parked
-                ? $"[KSAero] '{vehicle.Id}': {surface.DisplayName} parked at {spec.ParkDeg:F1} deg, the dynamic pressure {q / 1000.0:F2} kPa under its {spec.ParkBelowPa / 1000.0:F1} kPa."
-                : $"[KSAero] '{vehicle.Id}': {surface.DisplayName} unparked, the dynamic pressure {q / 1000.0:F2} kPa.");
+                ? $"[KSAero] '{vehicle.Id}': {surface.DisplayName} parked at {spec.ParkDeg:F1} deg, the dynamic pressure {air.Q / 1000.0:F2} kPa under its {spec.ParkBelowPa / 1000.0:F1} kPa, in air of {air.Density:G3} kg/m^3, {air.AoADeg:F0} deg from nose first."
+                : $"[KSAero] '{vehicle.Id}': {surface.DisplayName} unparked, the dynamic pressure {air.Q / 1000.0:F2} kPa, in air of {air.Density:G3} kg/m^3, {air.AoADeg:F0} deg from nose first.");
         }
         state.CurrentDeg = spec.Step(state.CurrentDeg, parked ? spec.ParkDeg : state.CommandDeg, dt);
 
