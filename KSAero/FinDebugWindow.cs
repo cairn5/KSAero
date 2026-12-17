@@ -82,7 +82,7 @@ internal static class FinDebugWindow
                 if (ImGui.SliderFloat(Format("{0} {1}", finSpec.Kind, i + 1), ref command, (float)finSpec.MinDeg, (float)finSpec.MaxDeg, "%.1f deg"))
                     state.CommandDeg = command;
                 ImGui.SameLine();
-                ImGui.TextDisabled(Format("at {0,5:F1}  {1}", state.CurrentDeg, fin.Template.DisplayName));
+                ImGui.TextDisabled(Format("at {0,5:F1}  {1}{2}", state.CurrentDeg, fin.Template.DisplayName, state.Parked ? "  PARKED" : ""));
                 ImGui.PopID();
             }
 

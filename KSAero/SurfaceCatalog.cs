@@ -27,6 +27,18 @@ namespace KSAero;
 ///   &lt;/Flap&gt;
 /// &lt;/KSAeroSurfaces&gt;
 /// </code>
+/// THE PARK, optional on either kind: ParkBelowKPa="2" holds the surface at a set deflection whenever the
+/// dynamic pressure is under 2 kPa, whatever commands it (AFC's plan, the debug window), and tells AFC it
+/// is held (AfcSurfaces). A fin parks at ParkDeg (default 0, its rest); a flap at ParkFoldDeg, its fold
+/// out from tucked (0: folded flat against the hull; default its rest fold). The park must lie inside
+/// the range. ParkOnlyLit="true" enters the park only with an engine lit (a landing burn, not a glide or
+/// a belly flop, which can fall slower than the park's pressure); the engine going out does not end it.
+/// ParkMinDensity (kg/m^3, default 0.3, Earth's air at about 12 km) is the thinnest air it parks in: an
+/// ascent, a deorbit burn or the top of an entry is under the pressure too, and needs its surfaces.
+/// ParkMinAoADeg (degrees from nose first, 0, to tail first, 180; default 90) is the least angle of
+/// attack it parks at: a tail-first landing, not a nose-first liftoff. Under 10 m/s there is no angle
+/// to read: a parked surface stays parked and a free one free.
+///
 /// Every setting is optional and defaults to <see cref="SurfaceSpecs"/>' (a fin's MinDeg defaults
 /// to -MaxDeg). A surface may give its own hinge in part coordinates with &lt;Axis X Y Z/&gt; and
 /// &lt;Pivot X Y Z/&gt; children. The subparts an entry lists share one spec: list a surface's look
@@ -103,6 +115,21 @@ public static class SurfaceCatalog
                 problems.Add($"{where}: the rest pose (0) must lie inside the range ({spec.MinDeg}..{spec.MaxDeg} deg) and the rate ({spec.RateDegS} deg/s) be positive");
                 continue;
             }
+            if (e.Attribute("ParkBelowKPa") != null && (!spec.Parks || spec.ParkDeg < spec.MinDeg || spec.ParkDeg > spec.MaxDeg))
+            {
+                problems.Add($"{where}: the park ({spec.ParkDeg} deg below {spec.ParkBelowPa / 1000.0} kPa) must be a positive pressure and lie inside the range ({spec.MinDeg}..{spec.MaxDeg} deg)");
+                continue;
+            }
+            if (e.Attribute("ParkMinDensity") != null && !(spec.ParkMinDensity >= 0.0))
+            {
+                problems.Add($"{where}: the park's least air density ({spec.ParkMinDensity} kg/m^3) must not be negative");
+                continue;
+            }
+            if (e.Attribute("ParkMinAoADeg") != null && !(spec.ParkMinAoADeg >= 0.0 && spec.ParkMinAoADeg <= 180.0))
+            {
+                problems.Add($"{where}: the park's least angle of attack ({spec.ParkMinAoADeg} deg) must lie in 0..180");
+                continue;
+            }
             var ids = e.Elements("Subpart").Select(s => (string?)s.Attribute("Id")).ToList();
             if (ids.Count == 0)
                 problems.Add($"{where}: lists no <Subpart Id=\"...\"/>");
@@ -130,7 +157,14 @@ public static class SurfaceCatalog
     {
         double max = Num(e, "MaxDeg", SurfaceSpecs.FinMaxDeg);
         return new SurfaceSpec(SurfaceKind.Fin, Vec(e, "Axis", double3.UnitX), Vec(e, "Pivot", double3.Zero),
-            Num(e, "MinDeg", -max), max, Num(e, "RateDegS", SurfaceSpecs.FinRateDegS));
+            Num(e, "MinDeg", -max), max, Num(e, "RateDegS", SurfaceSpecs.FinRateDegS))
+        {
+            ParkBelowPa = Num(e, "ParkBelowKPa", double.NaN) * 1000.0,
+            ParkDeg = Num(e, "ParkDeg", 0.0),
+            ParkOnlyLit = Bool(e, "ParkOnlyLit"),
+            ParkMinDensity = Num(e, "ParkMinDensity", SurfaceSpec.DefaultParkMinDensity),
+            ParkMinAoADeg = Num(e, "ParkMinAoADeg", SurfaceSpec.DefaultParkMinAoADeg),
+        };
     }
 
     private static SurfaceSpec FlapOf(XElement e)
@@ -138,7 +172,14 @@ public static class SurfaceCatalog
         double range = Num(e, "FoldRangeDeg", SurfaceSpecs.FlapFoldRangeDeg);
         double rest = Num(e, "RestFoldDeg", SurfaceSpecs.FlapRestFoldDeg);
         return new SurfaceSpec(SurfaceKind.Flap, Vec(e, "Axis", double3.UnitZ), Vec(e, "Pivot", double3.Zero),
-            -rest, range - rest, Num(e, "RateDegS", SurfaceSpecs.FlapRateDegS), rest);
+            -rest, range - rest, Num(e, "RateDegS", SurfaceSpecs.FlapRateDegS), rest)
+        {
+            ParkBelowPa = Num(e, "ParkBelowKPa", double.NaN) * 1000.0,
+            ParkDeg = Num(e, "ParkFoldDeg", rest) - rest,
+            ParkOnlyLit = Bool(e, "ParkOnlyLit"),
+            ParkMinDensity = Num(e, "ParkMinDensity", SurfaceSpec.DefaultParkMinDensity),
+            ParkMinAoADeg = Num(e, "ParkMinAoADeg", SurfaceSpec.DefaultParkMinAoADeg),
+        };
     }
 
     private static double Num(XElement e, string name, double fallback)
@@ -148,6 +189,18 @@ public static class SurfaceCatalog
         if (!double.TryParse(a.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) || !double.IsFinite(v))
             throw new FormatException($"{name}=\"{a.Value}\" is not a number");
         return v;
+    }
+
+    private static bool Bool(XElement e, string name)
+    {
+        if (e.Attribute(name) is not { } a)
+            return false;
+        return a.Value.Trim().ToLowerInvariant() switch
+        {
+            "true" or "1" => true,
+            "false" or "0" => false,
+            _ => throw new FormatException($"{name}=\"{a.Value}\" is not true or false"),
+        };
     }
 
     private static double3 Vec(XElement e, string child, double3 fallback)

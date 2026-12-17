@@ -34,7 +34,7 @@ internal static class AfcSurfaces
     /// <summary>Registers the surfaces with AFC if it is loaded. Called once all mods have loaded.</summary>
     internal static void TryRegister()
     {
-        MethodInfo? register = FindRegister();
+        MethodInfo? register = FindRegister("Register");
         if (register == null)
         {
             DefaultCategory.Log.Info("[KSAero] AdvancedFlightComputer is not loaded: nothing drives the fins and flaps but the KSAero debug window.");
@@ -47,7 +47,12 @@ internal static class AfcSurfaces
             Action<Part, double> command = (surface, deg) => SurfaceActuators.StateOf(surface).CommandDeg = (float)deg;
             Func<Vehicle, Part, Func<Aerodynamics, Action<double>?>?> poser = Poser;
             register.Invoke(null, [ProviderName, collect, deflection, command, poser]);
-            DefaultCategory.Log.Info("[KSAero] Fins and flaps registered with AdvancedFlightComputer's aero controller.");
+            // The park (SurfaceSpec.ParkBelowPa): AFC leaves a held surface out of its allocation. An AFC without RegisterHold only finds it does not move.
+            Func<Part, double> held = surface => SurfaceActuators.StateOf(surface).Parked && SurfaceActuators.SpecOf(surface) is { } spec ? spec.ParkDeg : double.NaN;
+            MethodInfo? hold = FindRegister("RegisterHold");
+            hold?.Invoke(null, [ProviderName, held]);
+            DefaultCategory.Log.Info("[KSAero] Fins and flaps registered with AdvancedFlightComputer's aero controller"
+                + (hold != null ? ", parks included." : "; this AFC has no RegisterHold, so it is not told of parked surfaces."));
         }
         catch (Exception e)
         {
@@ -55,12 +60,12 @@ internal static class AfcSurfaces
         }
     }
 
-    private static MethodInfo? FindRegister()
+    private static MethodInfo? FindRegister(string name)
     {
         foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
             Type? registry = assembly.GetType(RegistryType, throwOnError: false);
-            MethodInfo? method = registry?.GetMethod("Register", BindingFlags.Public | BindingFlags.Static);
+            MethodInfo? method = registry?.GetMethod(name, BindingFlags.Public | BindingFlags.Static);
             if (method != null)
                 return method;
         }

@@ -63,6 +63,72 @@ const double Deg = Math.PI / 180.0;
     Check(problems.Any(p => p.Contains("<Wing>")) && problems.Any(p => p.Contains("\"lots\"")) && problems.Any(p => p.Contains("rest pose")) && problems.Any(p => p.Contains("lists no")),
         $"catalogue: unknown kinds, bad numbers, rest outside the range and empty entries are reported ({problems.Count})");
     Check(problems.All(p => p.Contains(" at line ")), "catalogue: problems give the line");
+
+    const double SeaLevel = 1.2, TailFirst = 180.0;
+    // The park: a fin at ParkDeg, a flap at ParkFoldDeg (from tucked); none without ParkBelowKPa; outside the range refused.
+    problems.Clear();
+    added = SurfaceCatalog.Read(Doc("""
+        <Fin ParkBelowKPa="2"><Subpart Id="P1" /></Fin>
+        <Flap FoldRangeDeg="60.5" RestFoldDeg="60" ParkBelowKPa="1.5" ParkFoldDeg="0"><Subpart Id="P2" /></Flap>
+        <Fin ParkBelowKPa="2" ParkDeg="60"><Subpart Id="P3" /></Fin>
+        <Fin ParkBelowKPa="-1"><Subpart Id="P4" /></Fin>
+        <Fin ParkBelowKPa="1" ParkOnlyLit="true"><Subpart Id="P5" /></Fin>
+        <Fin ParkBelowKPa="1" ParkMinDensity="0.01"><Subpart Id="P6" /></Fin>
+        <Fin ParkBelowKPa="1" ParkMinDensity="-1"><Subpart Id="P7" /></Fin>
+        <Fin ParkBelowKPa="1" ParkMinAoADeg="0"><Subpart Id="P8" /></Fin>
+        <Fin ParkBelowKPa="1" ParkMinAoADeg="200"><Subpart Id="P9" /></Fin>
+        """), "park", table, by, problems);
+    SurfaceSpec p1 = table["P1"], p2 = table["P2"];
+    SurfaceSpec p5 = table["P5"];
+    Check(p5.ParkOnlyLit && !p1.ParkOnlyLit && !p5.ParkedAt(false, 500.0, SeaLevel, TailFirst, lit: false) && p5.ParkedAt(false, 500.0, SeaLevel, TailFirst, lit: true) && p5.ParkedAt(true, 500.0, SeaLevel, TailFirst, lit: false)
+        && !p5.ParkedAt(true, 1300.0, SeaLevel, TailFirst, lit: false) && p1.ParkedAt(false, 500.0, SeaLevel, TailFirst, lit: false),
+        "park: ParkOnlyLit enters only with an engine lit and holds on the pressure alone once in");
+    Check(added == 5 && p1.Parks && p1.ParkBelowPa == 2000.0 && p1.ParkDeg == 0.0 && p2.Parks && p2.ParkBelowPa == 1500.0 && p2.ParkDeg == -60.0
+        && !table.ContainsKey("P3") && !table.ContainsKey("P4") && !table.ContainsKey("P7") && !table.ContainsKey("P9") && problems.Count(p => p.Contains("the park")) == 4 && !table["E"].Parks,
+        $"catalogue: a fin parks at ParkDeg, a flap at its fold from tucked, a bad park is refused, none by default ({added}, {string.Join("; ", problems)})");
+    Check(p1.ParkedAt(false, 1999.0, SeaLevel, TailFirst) && !p1.ParkedAt(false, 2001.0, SeaLevel, TailFirst) && p1.ParkedAt(true, 2400.0, SeaLevel, TailFirst) && !p1.ParkedAt(true, 2600.0, SeaLevel, TailFirst)
+        && p1.ParkedAt(true, double.NaN, SeaLevel, TailFirst) && !p1.ParkedAt(false, double.NaN, SeaLevel, TailFirst) && !table["E"].ParkedAt(true, 0.0, SeaLevel, TailFirst),
+        "park: in under the pressure, out only over 1.25 of it, as it was when the pressure is unknown");
+    Check(p1.ParkedAt(true, 500.0, double.NaN, TailFirst) && !p1.ParkedAt(false, 500.0, double.NaN, TailFirst) && p1.ParkMinDensity == SurfaceSpec.DefaultParkMinDensity
+        && !p1.ParkedAt(false, 500.0, 0.29, TailFirst) && p1.ParkedAt(false, 500.0, 0.31, TailFirst) && p1.ParkedAt(true, 500.0, 0.25, TailFirst) && !p1.ParkedAt(true, 500.0, 0.23, TailFirst)
+        && table["P6"].ParkedAt(false, 500.0, 0.02, TailFirst) && !table["P6"].ParkedAt(false, 500.0, 0.005, TailFirst),
+        "park: only in air of ParkMinDensity or more, out under 0.8 of it, as it was when the density is unknown");
+
+    Check(!p1.ParkedAt(false, 500.0, SeaLevel, 0.0) && !p1.ParkedAt(false, 500.0, SeaLevel, 89.0) && p1.ParkedAt(false, 500.0, SeaLevel, 91.0)
+        && p1.ParkedAt(true, 500.0, SeaLevel, 81.0) && !p1.ParkedAt(true, 500.0, SeaLevel, 79.0) && p1.ParkedAt(true, 500.0, SeaLevel, double.NaN)
+        && !p1.ParkedAt(false, 500.0, SeaLevel, double.NaN) && table["P8"].ParkedAt(false, 500.0, SeaLevel, 5.0),
+        "park: only tail first (ParkMinAoADeg), out 10 deg under it, as it was when the angle is unknown");
+    Check(Math.Abs(SurfaceSpec.AoADeg(new double3(50, 0, 0))) < 1e-6 && Math.Abs(SurfaceSpec.AoADeg(new double3(-50, 0, 0)) - 180.0) < 1e-6
+        && Math.Abs(SurfaceSpec.AoADeg(new double3(0, 0, -50)) - 90.0) < 1e-6 && double.IsNaN(SurfaceSpec.AoADeg(new double3(9, 0, 0))) && double.IsNaN(SurfaceSpec.AoADeg(double3.Zero)),
+        "park: the angle of attack is 0 nose first, 180 tail first, unknown under 10 m/s");
+
+    // A flight to orbit and back, on Starship's flap (0.8 kPa, only lit): (q Pa, density kg/m^3, deg from nose first, lit, parked). Parked in thin air it stayed folded up to
+    // 1 kPa of the entry (2026-12-13 to 12-15).
+    var flap = new SurfaceSpec(SurfaceKind.Flap, double3.UnitZ, double3.Zero, -60.0, 0.5, 30.0, 60.0) { ParkBelowPa = 800.0, ParkDeg = -60.0, ParkOnlyLit = true };
+    bool parked = false;
+    foreach ((string leg, double q, double density, double aoa, bool lit, bool want) in new[]
+    {
+        ("ignition on the pad", 0.0, 1.2, double.NaN, true, false),
+        ("liftoff", 100.0, 1.2, 2.0, true, false),
+        ("ascent, max q", 30000.0, 0.4, 2.0, true, false),
+        ("ascent, leaving the air", 500.0, 2e-4, 2.0, true, false),
+        ("coast in orbit", 0.0, 0.0, 90.0, false, false),
+        ("deorbit burn", 0.0, 0.0, 180.0, true, false),
+        ("top of the entry", 80.0, 3e-6, 55.0, false, false),
+        ("entry", 700.0, 3e-5, 55.0, false, false),
+        ("entry, peak", 4000.0, 1e-3, 55.0, false, false),
+        ("belly flop", 1400.0, 1.0, 90.0, false, false),
+        ("flip", 1200.0, 1.2, 130.0, true, false),
+        ("landing burn", 700.0, 1.2, 178.0, true, true),
+        ("caught, engine out", 0.0, 1.2, double.NaN, false, true),
+        ("lifting off again", 300.0, 1.2, 2.0, true, false),
+    })
+    {
+        parked = flap.ParkedAt(parked, q, density, aoa, lit);
+        Check(parked == want, $"park over a flight, {leg}: {(want ? "parked" : "free")}");
+    }
+    // Parked in thin air by anything before, it comes out at once.
+    Check(!flap.ParkedAt(true, 0.0, 0.0, 180.0, lit: true), "park: a parked surface leaves it in thin air, engine lit or not");
 }
 
 // ---- The surface catalogue: KSAero's own file, and KSAStarship's when it is checked out beside this repo ----
